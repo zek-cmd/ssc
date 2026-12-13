@@ -25,4 +25,4 @@ Thumbs.db
 bak/
 backups/
 bin/
-candidate_images/
+# candidate images live in ssc-next/public/candidate_images and are tracked

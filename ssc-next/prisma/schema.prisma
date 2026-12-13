@@ -1,0 +1,184 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// Models below map to the existing SSC MySQL tables (thrufxlf_ssc),
+// so the Next.js app reads and writes the same data as the PHP system.
+
+model User {
+  id                               Int       @id @default(autoincrement())
+  username                         String    @unique @db.VarChar(50)
+  password                         String    @db.VarChar(255)
+  name                             String    @db.VarChar(100)
+  role                             String    @db.VarChar(55)
+  canManageAuditLogs               Boolean   @default(false) @map("can_manage_audit_logs")
+  canManageAccounts                Boolean   @default(false) @map("can_manage_accounts")
+  canDeleteElection                Boolean   @default(false) @map("can_delete_election")
+  canExportCsv                     Boolean   @default(false) @map("can_export_csv")
+  canEditInfo                      Boolean   @default(false) @map("can_edit_info")
+  canManageVote                    Boolean   @default(false) @map("can_manage_vote")
+  canManageSessions                Boolean   @default(false) @map("can_manage_sessions")
+  canModifyOwnPasswordOnly         Boolean   @default(false) @map("can_modify_own_password_only")
+  enabled                          Boolean   @default(true)
+  createdAt                        DateTime? @default(now()) @map("created_at")
+  auditLogs                        AuditLog[]
+  securityEvents                   SecurityEvent[]
+
+  @@map("users")
+}
+
+model Position {
+  id          Int         @id @default(autoincrement())
+  name        String      @unique @db.VarChar(100)
+  description String?     @db.Text
+  sortOrder   Int         @default(0) @map("sort_order")
+  candidates  Candidate[]
+  voteDetails VoteDetail[]
+  voteCounts  VoteCount[]
+
+  @@map("positions")
+}
+
+model Partylist {
+  id             Int         @id @default(autoincrement())
+  name           String      @unique @db.VarChar(100)
+  description    String?     @db.Text
+  badgeColor     String?     @default("#1e40af") @map("badge_color") @db.VarChar(20)
+  badgeTextColor String?     @default("#ffffff") @map("badge_text_color") @db.VarChar(20)
+  sortOrder      Int         @default(0) @map("sort_order")
+  createdAt      DateTime?   @default(now()) @map("created_at")
+  updatedAt      DateTime?   @updatedAt @map("updated_at")
+  candidates     Candidate[]
+
+  @@map("partylists")
+}
+
+model Candidate {
+  id              Int        @id @default(autoincrement())
+  positionId      Int        @map("position_id")
+  position        Position   @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  name            String     @db.VarChar(100)
+  platform        String?    @db.Text
+  partylistId     Int?       @map("partylist_id")
+  partylist       Partylist? @relation(fields: [partylistId], references: [id], onDelete: SetNull)
+  imagePath       String?    @map("image_path") @db.VarChar(255)
+  createdAt       DateTime?  @default(now()) @map("created_at")
+  isDefaultWinner Boolean    @default(false) @map("is_default_winner")
+  voteDetails     VoteDetail[]
+  voteCounts      VoteCount[]
+
+  @@map("candidates")
+}
+
+model Section {
+  id        Int       @id @default(autoincrement())
+  name      String    @db.VarChar(100)
+  sortOrder Int       @default(0) @map("sort_order")
+  createdAt DateTime? @default(now()) @map("created_at")
+  updatedAt DateTime? @updatedAt @map("updated_at")
+  votes     Vote[]
+
+  @@map("sections")
+}
+
+model Vote {
+  id              Int          @id @default(autoincrement())
+  voterIdentifier String       @map("voter_identifier") @db.VarChar(16)
+  voterName       String?      @map("voter_name") @db.VarChar(255)
+  email           String?      @db.VarChar(100)
+  votedAt         DateTime?    @default(now()) @map("voted_at")
+  sectionId       Int?         @map("section_id")
+  section         Section?     @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  details         VoteDetail[]
+
+  @@index([voterIdentifier])
+  @@map("votes")
+}
+
+model VoteDetail {
+  voteId       Int       @map("vote_id")
+  vote         Vote      @relation(fields: [voteId], references: [id], onDelete: Cascade)
+  positionId   Int       @map("position_id")
+  position     Position  @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  candidateId  Int       @map("candidate_id")
+  candidate    Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@id([voteId, positionId])
+  @@map("vote_details")
+}
+
+model VoteCount {
+  positionId   Int       @map("position_id")
+  position     Position  @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  candidateId  Int       @map("candidate_id")
+  candidate    Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  voteCount    Int?      @map("vote_count")
+  lastUpdated  DateTime? @default(now()) @map("last_updated")
+
+  @@id([positionId, candidateId])
+  @@map("vote_counts")
+}
+
+model AuditLog {
+  id          BigInt   @id @default(autoincrement())
+  adminId     Int      @map("admin_id")
+  admin       User     @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  action      String   @db.VarChar(50)
+  entityType  String   @map("entity_type") @db.VarChar(50)
+  entityId    String?  @map("entity_id") @db.VarChar(50)
+  oldValues   String?  @map("old_values") @db.LongText
+  newValues   String?  @map("new_values") @db.LongText
+  description String?  @db.VarChar(255)
+  ipAddress   String?  @map("ip_address") @db.VarChar(45)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("audit_logs")
+}
+
+model SecurityEvent {
+  id          BigInt   @id @default(autoincrement())
+  adminId     Int      @map("admin_id")
+  admin       User     @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  eventType   String   @map("event_type") @db.VarChar(50)
+  description String   @db.VarChar(255)
+  ipAddress   String?  @map("ip_address") @db.VarChar(45)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("security_events")
+}
+
+model SessionRow {
+  id           String  @id @db.VarChar(128)
+  payload      String  @db.MediumText
+  userType     String  @default("guest") @map("user_type") @db.VarChar(20)
+  userId       Int?    @map("user_id")
+  ip           String? @db.VarChar(45)
+  userAgent    String? @map("user_agent") @db.VarChar(255)
+  lastActivity Int     @map("last_activity") @db.UnsignedInt
+
+  @@map("sessions")
+}
+
+model EmailQueue {
+  id           Int       @id @default(autoincrement())
+  studentId    String?   @map("student_id") @db.VarChar(16)
+  email        String?   @db.VarChar(100)
+  voteData     String?   @map("vote_data") @db.LongText
+  status       String    @default("pending") @db.VarChar(20)
+  attempts     Int       @default(0)
+  nextRetryAt  DateTime? @map("next_retry_at")
+  errorMessage String?   @map("error_message") @db.VarChar(500)
+  createdAt    DateTime? @default(now()) @map("created_at")
+  sentAt       DateTime? @map("sent_at")
+  failedAt     DateTime? @map("failed_at")
+
+  @@map("email_queue")
+}
+
+// votingswitch has no primary key in MySQL, so it is accessed with raw SQL
+// in src/lib/settings.ts instead of a Prisma model.
