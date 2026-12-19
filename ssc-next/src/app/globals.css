@@ -1,326 +1,509 @@
 @import "tailwindcss";
-@import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+/* ===== DESIGN SYSTEM =====
+   Ported from the original SSC election system: Montserrat everywhere,
+   zinc surfaces, blue accent, glass cards and 2xl/3xl radii. */
+
+@font-face {
+  font-family: 'Montserrat';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('/fonts/montserrat-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-:root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+@font-face {
+  font-family: 'Montserrat';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('/fonts/montserrat-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
-}
-
-/* Admin pages use one unified gray palette instead of the stark white/black
-   theme backgrounds: page, cards, headers, tabs and pop-ups are all shades
-   of the same gray, lighter or darker by layer. Applied via .admin-gray on
-   the admin page roots; the body:has() rules carry the same values to
-   dialogs, sheets and menus, which render in portals at the body. Printable
-   sheets keep their own paper look (.print-sheet) and are not admin-gray. */
-.admin-gray {
-  --background: oklch(0.955 0 0);
-  --card: oklch(0.975 0 0);
-  --popover: oklch(0.975 0 0);
-  --secondary: oklch(0.92 0 0);
-  --muted: oklch(0.925 0 0);
-  --accent: oklch(0.92 0 0);
-  --border: oklch(0.85 0 0);
-  --input: oklch(0.85 0 0);
-  --sidebar: oklch(0.955 0 0);
-  --sidebar-accent: oklch(0.92 0 0);
-  --sidebar-border: oklch(0.85 0 0);
-}
-body:has(.admin-gray) {
-  --background: oklch(0.955 0 0);
-  --card: oklch(0.975 0 0);
-  --popover: oklch(0.975 0 0);
-  --secondary: oklch(0.92 0 0);
-  --muted: oklch(0.925 0 0);
-  --accent: oklch(0.92 0 0);
-  --border: oklch(0.85 0 0);
-  --input: oklch(0.85 0 0);
-  --sidebar: oklch(0.955 0 0);
-  --sidebar-accent: oklch(0.92 0 0);
-  --sidebar-border: oklch(0.85 0 0);
-}
-.dark .admin-gray {
-  --background: oklch(0.295 0 0);
-  --card: oklch(0.335 0 0);
-  --popover: oklch(0.335 0 0);
-  --secondary: oklch(0.38 0 0);
-  --muted: oklch(0.255 0 0);
-  --accent: oklch(0.38 0 0);
-  --border: oklch(1 0 0 / 16%);
-  --input: oklch(1 0 0 / 20%);
-  --sidebar: oklch(0.295 0 0);
-  --sidebar-accent: oklch(0.38 0 0);
-  --sidebar-border: oklch(1 0 0 / 16%);
-}
-.dark body:has(.admin-gray) {
-  --background: oklch(0.295 0 0);
-  --card: oklch(0.335 0 0);
-  --popover: oklch(0.335 0 0);
-  --secondary: oklch(0.38 0 0);
-  --muted: oklch(0.255 0 0);
-  --accent: oklch(0.38 0 0);
-  --border: oklch(1 0 0 / 16%);
-  --input: oklch(1 0 0 / 20%);
-  --sidebar: oklch(0.295 0 0);
-  --sidebar-accent: oklch(0.38 0 0);
-  --sidebar-border: oklch(1 0 0 / 16%);
+@theme {
+  --font-sans: 'Montserrat', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --color-accent: #3b82f6;
+  --color-accent-light: #60a5fa;
+  --color-accent-dark: #2563eb;
 }
 
 @layer base {
-  * {
-    @apply border-border outline-ring/50;
-  }
-  html,
   body {
-    overflow-x: clip;
+    @apply antialiased bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100;
+    font-family: 'Montserrat', ui-sans-serif, system-ui, sans-serif;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
-  body {
-    @apply bg-background text-foreground;
+
+  /* Browser form controls, buttons and dialogs pick their own system font
+     unless told otherwise, so Montserrat is forced onto them here. */
+  button,
+  input,
+  select,
+  textarea,
+  optgroup,
+  option,
+  dialog,
+  table,
+  canvas {
+    font-family: inherit;
   }
-  button, a, [role="button"], [data-radix-switch-root] {
-    cursor: pointer;
+
+  *:focus-visible {
+    @apply outline-none ring-4 ring-blue-500/30 ring-offset-2 ring-offset-zinc-50 dark:ring-offset-zinc-950 transition-all duration-200;
+  }
+
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { @apply bg-transparent; }
+  ::-webkit-scrollbar-thumb { @apply bg-zinc-300 dark:bg-zinc-700 rounded-full; }
+  ::-webkit-scrollbar-thumb:hover { @apply bg-zinc-400 dark:bg-zinc-600; }
+
+  @media (hover: none) and (pointer: coarse) {
+    ::-webkit-scrollbar { display: none; }
+    * { -ms-overflow-style: none; scrollbar-width: none; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 
-/* Printable sheets keep the light "paper" look even when dark mode is on,
-   because they are meant to be read on screen as a print preview. */
-.print-sheet {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --border: oklch(0.922 0 0);
-  color-scheme: light;
-  /* A panel that looks like paper has to carry its own ink colour. Without
-     this, the text inside inherited dark mode's near-white and vanished on
-     the white background. */
-  color: oklch(0.145 0 0);
-  background-color: oklch(1 0 0);
+@layer components {
+  .btn-primary {
+    @apply inline-flex items-center justify-center rounded-2xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white
+           shadow-lg shadow-blue-600/20 hover:shadow-xl hover:shadow-blue-600/30 hover:bg-blue-700
+           active:scale-[0.97] transition-all duration-500 ease-out
+           focus-visible:ring-4 focus-visible:ring-blue-500/30
+           disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:shadow-lg
+           min-h-[44px] select-none;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center rounded-2xl bg-zinc-100 dark:bg-zinc-800 px-5 py-3 text-sm font-semibold
+           text-zinc-900 dark:text-zinc-100
+           shadow-sm ring-1 ring-zinc-200 dark:ring-zinc-700
+           hover:shadow-md hover:bg-zinc-50 dark:hover:bg-zinc-700
+           active:scale-[0.97] transition-all duration-500 ease-out
+           focus-visible:ring-4 focus-visible:ring-blue-500/30
+           disabled:opacity-40 disabled:cursor-not-allowed
+           min-h-[44px] select-none;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center rounded-2xl px-5 py-3 text-sm font-medium
+           text-zinc-600 dark:text-zinc-400
+           hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100
+           active:scale-[0.97] transition-all duration-300 ease-out
+           min-h-[44px] select-none;
+  }
+
+  .btn-danger {
+    @apply inline-flex items-center justify-center rounded-2xl bg-red-600 px-5 py-3 text-sm font-semibold text-white
+           shadow-lg shadow-red-600/20 hover:bg-red-700 hover:shadow-xl hover:shadow-red-600/30
+           active:scale-[0.97] transition-all duration-500 ease-out
+           disabled:opacity-40 disabled:cursor-not-allowed min-h-[44px] select-none;
+  }
+
+  .input-field {
+    @apply block w-full rounded-2xl border-0 py-3 px-4 text-zinc-900 dark:text-zinc-100
+           bg-zinc-50 dark:bg-zinc-900
+           shadow-sm ring-1 ring-zinc-200 dark:ring-zinc-800
+           placeholder:text-zinc-400 dark:placeholder:text-zinc-500
+           focus:ring-2 focus:ring-blue-500/50 focus:bg-white dark:focus:bg-zinc-950
+           focus:shadow-lg focus:shadow-blue-500/10
+           sm:text-sm transition-all duration-300 ease-out
+           min-h-[44px];
+  }
+
+  .card {
+    @apply bg-white dark:bg-zinc-900
+           rounded-3xl shadow-sm ring-1 ring-zinc-200/60 dark:ring-zinc-800/60
+           p-6 sm:p-8
+           hover:shadow-lg hover:shadow-zinc-200/50 dark:hover:shadow-zinc-900/50
+           transition-all duration-500 ease-out;
+  }
+
+  .card-glass {
+    @apply bg-white/60 dark:bg-zinc-900/60
+           backdrop-blur-2xl
+           rounded-3xl shadow-lg shadow-zinc-200/30 dark:shadow-zinc-900/30
+           ring-1 ring-white/20 dark:ring-white/5
+           p-6 sm:p-8
+           transition-all duration-500 ease-out;
+  }
+
+  .card-flat {
+    @apply bg-white dark:bg-zinc-900 rounded-3xl shadow-sm
+           ring-1 ring-zinc-200/60 dark:ring-zinc-800/60 p-6 sm:p-8;
+  }
+
+  .card-interactive {
+    @apply bg-white dark:bg-zinc-900 rounded-3xl shadow-sm ring-1 ring-zinc-200/60 dark:ring-zinc-800/60
+           p-6 sm:p-8 cursor-pointer
+           hover:-translate-y-1 hover:shadow-2xl hover:shadow-zinc-300/40 dark:hover:shadow-zinc-900/40
+           active:scale-[0.98] transition-all duration-500 ease-out;
+  }
+
+  .alert-error {
+    @apply rounded-2xl bg-red-50 dark:bg-red-950/50 p-4 text-sm text-red-700 dark:text-red-300
+           ring-1 ring-red-200 dark:ring-red-800/50 shadow-sm;
+  }
+
+  .alert-success {
+    @apply rounded-2xl bg-green-50 dark:bg-green-950/50 p-4 text-sm text-green-700 dark:text-green-300
+           ring-1 ring-green-200 dark:ring-green-800/50 shadow-sm;
+  }
+
+  .alert-warning {
+    @apply rounded-2xl bg-amber-50 dark:bg-amber-950/50 p-4 text-sm text-amber-700 dark:text-amber-300
+           ring-1 ring-amber-200 dark:ring-amber-800/50 shadow-sm;
+  }
+
+  .alert-info {
+    @apply rounded-2xl bg-blue-50 dark:bg-blue-950/50 p-4 text-sm text-blue-700 dark:text-blue-300
+           ring-1 ring-blue-200 dark:ring-blue-800/50 shadow-sm;
+  }
+
+  .badge-blue {
+    @apply inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold tracking-wide
+           bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300
+           ring-1 ring-blue-200 dark:ring-blue-800/50;
+  }
+
+  .badge-green {
+    @apply inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold tracking-wide
+           bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300
+           ring-1 ring-green-200 dark:ring-green-800/50;
+  }
+
+  .badge-red {
+    @apply inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold tracking-wide
+           bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300
+           ring-1 ring-red-200 dark:ring-red-800/50;
+  }
+
+  .badge-neutral {
+    @apply inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold tracking-wide
+           bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300
+           ring-1 ring-zinc-200 dark:ring-zinc-700;
+  }
+
+  .pl-badge {
+    background-color: var(--pl-color, #1e40af);
+    color: var(--pl-text, #ffffff);
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    border-radius: 8px;
+  }
+
+  .glass {
+    @apply bg-white/70 dark:bg-zinc-900/70 backdrop-blur-2xl ring-1 ring-white/20 dark:ring-white/5;
+  }
+
+  .glass-strong {
+    @apply bg-white/90 dark:bg-zinc-900/90 backdrop-blur-2xl
+           shadow-2xl shadow-zinc-300/30 dark:shadow-zinc-900/50
+           ring-1 ring-white/20 dark:ring-white/5;
+  }
+
+  .loader-dot-1 { animation-delay: 0s; }
+  .loader-dot-2 { animation-delay: 0.15s; }
+  .loader-dot-3 { animation-delay: 0.3s; }
+
+  .sortable-ghost {
+    @apply bg-blue-50/80 dark:bg-blue-950/50 backdrop-blur-sm rounded-2xl ring-2 ring-blue-500/30;
+  }
+
+  .skeleton { @apply animate-pulse bg-zinc-200 dark:bg-zinc-800 rounded-2xl; }
+
+  .drawer {
+    @apply fixed inset-y-0 left-0 z-50 w-72 bg-white dark:bg-zinc-900
+           shadow-2xl shadow-zinc-500/20
+           transform -translate-x-full transition-transform duration-500 ease-out;
+  }
+  .drawer.open { @apply translate-x-0; }
+
+  .drawer-backdrop {
+    @apply fixed inset-0 z-40 bg-zinc-950/40 backdrop-blur-sm
+           opacity-0 pointer-events-none transition-opacity duration-500;
+  }
+  .drawer-backdrop.open { @apply opacity-100 pointer-events-auto; }
+
+  .modal-overlay {
+    @apply fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-sm flex items-center justify-center p-4;
+  }
+
+  .modal-content {
+    @apply bg-white dark:bg-zinc-900 rounded-3xl shadow-2xl shadow-zinc-500/20
+           w-full max-w-lg max-h-[90dvh] overflow-y-auto
+           ring-1 ring-zinc-200 dark:ring-zinc-800
+           transform transition-all duration-500 ease-out;
+  }
+
+  .animate-stagger > * {
+    opacity: 0;
+    transform: translateY(24px);
+    animation: staggerIn 0.6s ease-out forwards;
+  }
+  .animate-stagger > *:nth-child(1) { animation-delay: 0s; }
+  .animate-stagger > *:nth-child(2) { animation-delay: 0.08s; }
+  .animate-stagger > *:nth-child(3) { animation-delay: 0.16s; }
+  .animate-stagger > *:nth-child(4) { animation-delay: 0.24s; }
+  .animate-stagger > *:nth-child(5) { animation-delay: 0.32s; }
+  .animate-stagger > *:nth-child(6) { animation-delay: 0.40s; }
+
+  .toggle-switch {
+    @apply relative inline-flex items-center shrink-0 h-7 w-12 rounded-full
+           bg-zinc-200 dark:bg-zinc-700 transition-colors duration-300
+           focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/30;
+  }
+
+  .toggle-switch .toggle-knob {
+    @apply inline-block h-5 w-5 transform rounded-full bg-white shadow-md
+           transition-transform duration-300 translate-x-1;
+  }
+
+  .toggle-switch.toggle-on { @apply bg-blue-600 dark:bg-blue-500; }
+  .toggle-switch.toggle-on .toggle-knob { @apply translate-x-6; }
+
+  .row-fixed { @apply h-[68px] sm:h-[64px]; }
+  .row-fixed > td { @apply align-middle; }
+
+  .mobile-card-fixed { @apply min-h-[88px]; }
+
+  .data-table { @apply w-full text-sm; }
+
+  .data-table thead tr {
+    @apply border-b border-zinc-200/60 dark:border-zinc-800/60;
+  }
+
+  .data-table th {
+    @apply px-4 py-3 text-left font-semibold text-zinc-500 dark:text-zinc-400 whitespace-nowrap;
+  }
+
+  .data-table td {
+    @apply px-4 py-3 text-zinc-700 dark:text-zinc-300 align-middle;
+  }
+
+  .data-table tbody tr {
+    @apply border-b border-zinc-100 dark:border-zinc-800/60 transition-colors duration-200
+           hover:bg-zinc-50 dark:hover:bg-zinc-800/40;
+  }
 }
 
-/* Score sheets inside the admin modals follow the app theme: a dark dashboard
-   gets a dark sheet with light ink, a light one keeps the white paper look.
-   The printable pages below use .print-sheet instead and stay light. */
-.sheet-surface {
-  background-color: var(--card);
-  color: var(--card-foreground);
+@layer utilities {
+  .text-balance { text-wrap: balance; }
+
+  .text-gradient {
+    @apply bg-gradient-to-r from-blue-600 via-violet-600 to-cyan-600 bg-clip-text text-transparent;
+  }
+
+  .h-dvh { height: 100dvh; }
+  .min-h-dvh { min-height: 100dvh; }
+  .max-h-dvh { max-height: 100dvh; }
+
+  .cell-desktop { display: none; }
+  .cell-mobile { display: block; }
+  .thead-desktop { display: none; }
+
+  .animate-float { animation: float 3s ease-in-out infinite; }
+
+  .animate-shimmer {
+    background-image: linear-gradient(to right, transparent 0%, rgba(255,255,255,0.2) 50%, transparent 100%);
+    background-size: 200% 100%;
+    animation: shimmer 2s infinite;
+  }
 }
 
-/* Rank medals. A full colour band made the text unreadable once the sheet went
-   dark, so 1st to 3rd are marked with a coloured edge and coloured rank text
-   instead - readable on both the white and the dark sheet. */
-.rank-medal-1 {
-  border-left-width: 4px;
-  border-left-color: #eab308;
+/* Sidebar collapse: the class lives on <html>, so the width change applies
+   before the first paint and the sidebar never flashes open. */
+.sidebar-is-collapsed #adminSidebar { width: 4rem !important; }
+.sidebar-is-collapsed #adminSidebar .sidebar-expanded-item,
+.sidebar-is-collapsed #adminSidebar .sidebar-logo,
+.sidebar-is-collapsed #adminSidebar .sidebar-label,
+.sidebar-is-collapsed #adminSidebar .sidebar-user-info {
+  display: none !important;
 }
-.rank-medal-2 {
-  border-left-width: 4px;
-  border-left-color: #9ca3af;
-}
-.rank-medal-3 {
-  border-left-width: 4px;
-  border-left-color: #b45309;
-}
-.rank-medal-text-1 {
-  color: #a16207;
-  font-weight: 700;
-}
-.rank-medal-text-2 {
-  color: #4b5563;
-  font-weight: 700;
-}
-.rank-medal-text-3 {
-  color: #b45309;
-  font-weight: 700;
-}
-.dark .rank-medal-text-1 {
-  color: #facc15;
-}
-.dark .rank-medal-text-2 {
-  color: #d1d5db;
-}
-.dark .rank-medal-text-3 {
-  color: #fb923c;
+.sidebar-is-collapsed #adminSidebar .sidebar-collapsed-item { display: flex !important; justify-content: center !important; }
+
+@media (min-width: 640px) {
+  .cell-desktop { display: table-cell !important; }
+  .cell-mobile { display: none !important; }
+  .thead-desktop { display: table-header-group !important; }
 }
 
-/* A printable page is always paper, so the medal text keeps its light colour
-   even while dark mode is on. Declared after the dark rules so it wins. */
-.print-sheet .rank-medal-text-1 {
-  color: #a16207;
-}
-.print-sheet .rank-medal-text-2 {
-  color: #4b5563;
-}
-.print-sheet .rank-medal-text-3 {
-  color: #b45309;
-}
-
-/* Print-specific highlight for winner rows */
 @media print {
-  .rank-medal-1,
-  .rank-medal-2,
-  .rank-medal-3 {
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
+  .no-print { display: none !important; }
+  body { background: #fff !important; color: #000 !important; font-size: 0.875rem; }
+  .card, .card-flat { box-shadow: none !important; break-inside: avoid; }
 }
 
-/* Pulsing warning animation for tabs */
-@keyframes pulseWarning {
-  0%, 100% {
-    background-color: theme('colors.amber.100');
-    border-color: theme('colors.amber.300');
-    color: theme('colors.amber.800');
-  }
-  50% {
-    background-color: theme('colors.amber.200');
-    border-color: theme('colors.amber.400');
-    color: theme('colors.amber.900');
-  }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+@keyframes bounceDot { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.5rem); } }
+@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+@keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+@keyframes staggerIn { to { opacity: 1; transform: translateY(0); } }
+@keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+@keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+.animate-bounce { animation: bounceDot 1s infinite; }
+.animate-pulse { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+
+/* ===== SWEETALERT THEME =====
+   SweetAlert ships its own stylesheet, but its dark colours are not our zinc
+   palette and it rounds corners far less than the rest of the site. These
+   variables restyle every dialog from lib/swal.ts to match the app. */
+
+div:where(.swal2-container) div:where(.swal2-popup) {
+  border-radius: 1.5rem;
+  font-family: var(--font-sans);
+  --swal2-background: #ffffff;
+  --swal2-color: #18181b;
+  --swal2-input-background: #fafafa;
+  --swal2-input-border: 1px solid #e4e4e7;
+  --swal2-input-border-radius: 0.75rem;
+  --swal2-title-padding: 1.1em 1em 0;
 }
 
-.pulse-warning {
-  animation: pulseWarning 2s ease-in-out infinite;
+/* SweetAlert puts data-swal2-theme on the CONTAINER, not the popup, so the
+   dark palette has to be matched on the container and passed down. */
+div:where(.swal2-container)[data-swal2-theme='dark'] div:where(.swal2-popup) {
+  --swal2-background: #18181b;
+  --swal2-color: #f4f4f5;
+  --swal2-input-background: #27272a;
+  --swal2-input-border: 1px solid #3f3f46;
+  --swal2-input-color: #f4f4f5;
+  --swal2-validation-message-background: #27272a;
+  --swal2-validation-message-color: #e4e4e7;
+  --swal2-footer-border-color: #3f3f46;
 }
 
-/* Heartbeat for unseen-message badges: two quick thumps, then a rest, so a
-   judge or admin notices a new message without it flashing forever. */
-@keyframes heartbeat {
-  0%, 100% { transform: scale(1); }
-  14% { transform: scale(1.35); }
-  28% { transform: scale(1); }
-  42% { transform: scale(1.35); }
-  70% { transform: scale(1); }
+div:where(.swal2-container) h2:where(.swal2-title) {
+  font-weight: 800;
+  letter-spacing: -0.02em;
 }
 
-.animate-heartbeat {
-  animation: heartbeat 1.6s ease-in-out infinite;
-  transform-origin: center;
+/* Sonner's stylesheet sets a system font on the toast container, which would
+   otherwise show a different typeface from the rest of the site. */
+[data-sonner-toaster],
+[data-sonner-toaster] [data-title],
+[data-sonner-toaster] [data-description] {
+  font-family: var(--font-sans);
+}
+
+div:where(.swal2-container) button:where(.swal2-styled) {
+  border-radius: 0.9rem;
+  font-weight: 700;
+}
+
+div:where(.swal2-container) button:where(.swal2-styled):where(.swal2-confirm) {
+  background-color: #2563eb;
+}
+
+div:where(.swal2-container) button:where(.swal2-styled):where(.swal2-cancel) {
+  background-color: #e4e4e7;
+  color: #18181b;
+}
+
+div:where(.swal2-container)[data-swal2-theme='dark']
+  button:where(.swal2-styled):where(.swal2-cancel) {
+  background-color: #3f3f46;
+  color: #f4f4f5;
+}
+
+div:where(.swal2-container) button:where(.swal2-styled):disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ===== ASCII COVER (dashboard welcome screen) ===== */
+.ascii-cover {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  line-height: 1.05;
+  white-space: pre;
+  text-align: center;
+  margin: 0;
+}
+
+@keyframes ascii-rainbow-slide {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 400% 50%; }
+}
+
+.ascii-rainbow {
+  background-image: linear-gradient(
+    90deg,
+    #ef4444,
+    #f97316,
+    #facc15,
+    #22c55e,
+    #06b6d4,
+    #3b82f6,
+    #a855f7,
+    #ef4444
+  );
+  background-size: 400% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: ascii-rainbow-slide 6s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-heartbeat { animation: none; }
+  .ascii-rainbow {
+    animation: none;
+    background-position: 0% 50%;
+  }
 }
 
-/* Dense app tables on phones/tablets (skill: 12-14px, hairline rows, tight
-   cells). Scoped to .app-dense containers so printable sheets are untouched;
-   descendant selectors (0,1,1) beat Tailwind cell padding utilities (0,1,0). */
-@media (max-width: 767px) {
-  .app-dense table { font-size: 12px; line-height: 1.35; }
-  .app-dense th { padding: 6px 6px; font-size: 11px; letter-spacing: .02em; }
-  .app-dense td { padding: 4px 6px; }
-  .app-dense input, .app-dense select, .app-dense textarea { font-size: 16px; } /* stops iOS zoom on focus; table inputs opt back via text-xs utility being overridden only below 12px */
+/* ===== SCHOOL LOGO COIN (dashboard cover) ===== */
+.logo-coin {
+  perspective: 800px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.logo-coin img {
+  animation: logo-coin-spin 6s linear infinite;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+@keyframes logo-coin-spin {
+  from { transform: rotateY(0deg); }
+  to   { transform: rotateY(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logo-coin img { animation: none; }
+}
+
+/* ===== LOGO SIZED FROM THE ASCII LETTERS =====
+   One size variable feeds both, so the logo always matches the
+   height of the 7-line letter block (7 lines x 1.05 line-height). */
+.ascii-cover-shell {
+  --ascii-size: min(1.5rem, 2.3vw);
+}
+
+.ascii-cover-shell .ascii-cover {
+  font-size: var(--ascii-size);
+}
+
+.logo-coin-img {
+  height: 6rem; /* phone: logo sits above the letters */
+  width: auto;
+}
+
+@media (min-width: 640px) {
+  .logo-coin-img {
+    height: calc(var(--ascii-size) * 7.35);
+  }
 }

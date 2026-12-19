@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
+import type { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "./prisma";
 
@@ -24,15 +25,32 @@ export function createToken(user: SessionUser) {
   return `${body}.${sign(body)}`;
 }
 
+/** A Secure cookie is dropped by the browser over plain http, which is how the
+    app is reached on the local network (http://192.168.x.x:3004). Mark it
+    Secure only when the site really is served over https. */
+function cookieIsSecure() {
+  if (process.env.COOKIE_SECURE === "true") return true;
+  if (process.env.COOKIE_SECURE === "false") return false;
+  return !!process.env.NEXT_PUBLIC_APP_URL?.startsWith("https://");
+}
+
+const COOKIE_OPTIONS = {
+  httpOnly: true,
+  sameSite: "lax" as const,
+  path: "/",
+  maxAge: 30 * 60,
+};
+
 export async function setSessionCookie(user: SessionUser) {
   const jar = await cookies();
-  jar.set(COOKIE, createToken(user), {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 30 * 60,
-    secure: process.env.NODE_ENV === "production",
-  });
+  jar.set(COOKIE, createToken(user), { ...COOKIE_OPTIONS, secure: cookieIsSecure() });
+}
+
+/** The same cookie written onto a response - for route handlers that build a
+    NextResponse by hand (redirects, or a fresh guest session). */
+export function applySessionCookie(res: NextResponse, user: SessionUser) {
+  res.cookies.set(COOKIE, createToken(user), { ...COOKIE_OPTIONS, secure: cookieIsSecure() });
+  return res;
 }
 
 export async function clearSessionCookie() {
@@ -73,6 +91,43 @@ export async function requireAdmin() {
   const user = await getSessionUser();
   if (!user || !["admin", "superadmin"].includes(user.role)) return null;
   return user;
+}
+
+export type AdminPermissions = {
+  canManageAuditLogs: boolean;
+  canManageAccounts: boolean;
+  canDeleteElection: boolean;
+  canExportCsv: boolean;
+  canEditInfo: boolean;
+  canManageVote: boolean;
+  canManageSessions: boolean;
+};
+
+/** The old system read these flags fresh from the users table on every page,
+    so a permission change took effect without a new login. */
+export async function adminPermissions(userId: number): Promise<AdminPermissions> {
+  const empty: AdminPermissions = {
+    canManageAuditLogs: false,
+    canManageAccounts: false,
+    canDeleteElection: false,
+    canExportCsv: false,
+    canEditInfo: false,
+    canManageVote: false,
+    canManageSessions: false,
+  };
+  const u = await prisma.user
+    .findUnique({ where: { id: userId } })
+    .catch(() => null);
+  if (!u) return empty;
+  return {
+    canManageAuditLogs: !!u.canManageAuditLogs,
+    canManageAccounts: !!u.canManageAccounts,
+    canDeleteElection: !!u.canDeleteElection,
+    canExportCsv: !!u.canExportCsv,
+    canEditInfo: !!u.canEditInfo,
+    canManageVote: !!u.canManageVote,
+    canManageSessions: !!u.canManageSessions,
+  };
 }
 
 export async function requireVoter() {

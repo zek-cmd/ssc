@@ -8,6 +8,8 @@ import {
   securityEvent,
 } from "@/lib/auth";
 import { getSwitch } from "@/lib/settings";
+import { touchSession } from "@/lib/session-touch";
+import { clientIp } from "@/lib/auth";
 
 async function findUser(username: string) {
   return prisma.user.findUnique({ where: { username } });
@@ -79,6 +81,10 @@ export async function POST(req: Request) {
       role: user.role,
       name: user.name,
     });
+    await touchSession(
+      { userId: user.id, username: user.username, role: user.role, name: user.name },
+      { ip: clientIp(req), userAgent: req.headers.get("user-agent") }
+    );
     return NextResponse.json({ success: true, role: user.role });
   } catch (e) {
     console.error(e);

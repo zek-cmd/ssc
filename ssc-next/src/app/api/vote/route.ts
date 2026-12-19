@@ -1,8 +1,38 @@
 import { NextResponse } from "next/server";
 import { randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
-import { requireVoter } from "@/lib/auth";
+import { requireVoter, getSessionUser } from "@/lib/auth";
+import { ensureVoterSession } from "@/lib/guest";
 import { getSwitch } from "@/lib/settings";
+
+/** The old VoteController set $_SESSION['global_vote_cooldown_until'] = time() + 60
+    so the next voter gets 60 seconds to take the seat. The cookie is the same idea. */
+const COOLDOWN_SECONDS = 60;
+function setVoteCooldown(res: NextResponse) {
+  res.cookies.set("ssc_vote_cooldown", String(Math.floor(Date.now() / 1000) + COOLDOWN_SECONDS), {
+    path: "/",
+    maxAge: COOLDOWN_SECONDS,
+    sameSite: "lax",
+  });
+  return res;
+}
+
+/** Same Cloudflare Turnstile check the PHP VoteController ran. */
+async function turnstileOk(token: string | undefined) {
+  const secret = process.env.TURNSTILE_SECRET_KEY;
+  if (!secret) return true;
+  if (!token) return false;
+  try {
+    const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      body: new URLSearchParams({ secret, response: token }),
+    });
+    const data = await res.json();
+    return !!data.success;
+  } catch {
+    return false;
+  }
+}
 
 /** GET election ballot: positions with their candidates and partylists. */
 export async function GET() {
@@ -44,7 +74,7 @@ export async function GET() {
  * MySQL triggers on vote_details, exactly like in the PHP system.
  */
 export async function POST(req: Request) {
-  const voter = await requireVoter();
+  const voter = await ensureVoterSession(await getSessionUser());
   if (!voter)
     return NextResponse.json(
       { success: false, error: "Session expired" },
@@ -58,6 +88,13 @@ export async function POST(req: Request) {
     );
 
   const body = await req.json().catch(() => ({}));
+
+  if (!(await turnstileOk(body.turnstileToken)))
+    return NextResponse.json(
+      { success: false, error: "Bot check failed. Please try again." },
+      { status: 403 }
+    );
+
   const selections: Record<string, number> = body.selections || {};
   let name = String(body.name || "").trim();
   let email = String(body.email || "").trim();
@@ -134,11 +171,13 @@ export async function POST(req: Request) {
       });
     }
 
-    return NextResponse.json({
-      success: true,
-      message: "Vote submitted successfully",
-      voterIdentifier: vote.id ? voterIdentifier : voterIdentifier,
-    });
+    return setVoteCooldown(
+      NextResponse.json({
+        success: true,
+        message: "Vote submitted successfully",
+        voterIdentifier: vote.id ? voterIdentifier : voterIdentifier,
+      })
+    );
   } catch (e) {
     console.error(e);
     return NextResponse.json({ success: false, error: "Could not save your vote" }, { status: 500 });

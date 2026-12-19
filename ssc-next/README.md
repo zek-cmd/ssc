@@ -14,8 +14,15 @@ Built as a full-stack Next.js app with a MySQL database, deployed on Laragon.
 **For voters**
 
 - Secure login with optional Cloudflare Turnstile bot check
-- Ballot page showing every position with its candidates, party badges and photos
-- One selection per position — the app refuses an incomplete ballot
+- Two-step ballot: pick a candidate for every position, then a review step
+- Large photo cards per candidate with party badge, platform and a WINNER tag
+  for a position that is locked to a fixed winner
+- A sticky "Click to Proceed" button and a running "x/12 Selected" counter
+- Full-screen "Your Selections" review sheet, with Edit Selections to go back
+- Section is picked from a searchable pop-up list
+- The voter must tick the FINAL confirmation box, then wait a 3-second
+  countdown before the Submit Vote button appears
+- Test-vote mode skips the name, email and section fields
 - Confirmation screen with a unique receipt code (`voter_identifier`)
 - A copy of the vote is queued for email delivery when an email is given
 
@@ -23,8 +30,7 @@ Built as a full-stack Next.js app with a MySQL database, deployed on Laragon.
 
 | Screen | What it does |
 | --- | --- |
-| Dashboard | Counts of positions, candidates, votes, accounts + the election switch states |
-| Election setup | Create, edit and delete positions, partylists, candidates and sections |
+| Dashboard | Four count cards (positions, candidates, partylists, sections) that open an editable panel for that table, the welcome cover image, and a Voting Controls pop-up with the login, voting, guest and test-vote switches |
 | Results | Live tally per position from `vote_counts`, sorted high to low, CSV export, delete-all (superadmin only) |
 | Accounts | User accounts with role and seven granular permission flags |
 | Logs | Audit trail of every create/update/delete plus security events |
@@ -147,9 +153,8 @@ src/
     vote/page.tsx            Ballot
     vote/success/page.tsx    Receipt code
     admin/
-      login/                 Admin login
-      dashboard/             Counts and switch states
-      election/              Positions, candidates, partylists, sections
+      (the admin login lives at /admin-login, outside the guarded admin area)
+      dashboard/             Count cards, editable panels, voting controls
       results/               Live tally, CSV, delete-all
       accounts/              Users and permission flags
       logs/                  Audit log and security events

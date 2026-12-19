@@ -26,3 +26,5 @@ bak/
 backups/
 bin/
 # candidate images live in ssc-next/public/candidate_images and are tracked
+# old PHP snapshot used only as reference
+_old/

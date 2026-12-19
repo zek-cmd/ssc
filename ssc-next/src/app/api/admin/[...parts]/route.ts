@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin, audit, hashPassword } from "@/lib/auth";
+import { requireAdmin, adminPermissions, audit, hashPassword, verifyPassword, getSessionUser, securityEvent } from "@/lib/auth";
 import { getSwitch, updateSwitch } from "@/lib/settings";
 
 const ENTITIES = ["positions", "candidates", "partylists", "sections", "users"] as const;
@@ -14,6 +14,32 @@ const FIELDS: Record<Entity, string[]> = {
   sections: ["name", "sortOrder"],
   users: ["username", "name", "role", "enabled", "canManageAuditLogs", "canManageAccounts", "canDeleteElection", "canExportCsv", "canEditInfo", "canManageVote", "canManageSessions", "canModifyOwnPasswordOnly"],
 };
+
+/* Audit rows keep the readable field map, never the raw table row: ids,
+   hashed passwords and timestamps would otherwise end up in Old/New Values. */
+const AUDIT_SKIP = new Set([
+  "id",
+  "password",
+  "createdAt",
+  "updatedAt",
+  "sortOrder",
+]);
+
+function describe(row: any): Record<string, unknown> | null {
+  if (!row) return null;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(row)) {
+    if (AUDIT_SKIP.has(k)) continue;
+    if (v === null || v === undefined || v === "") continue;
+    if (typeof v === "object") continue;
+    if (typeof v === "boolean") {
+      out[k] = v ? "Yes" : "No";
+      continue;
+    }
+    out[k] = v;
+  }
+  return Object.keys(out).length ? out : null;
+}
 
 function delegate(entity: Entity): any {
   switch (entity) {
@@ -56,6 +82,25 @@ async function listEntity(entity: Entity) {
   return d.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
 }
 
+// Positions and partylists may only be deleted while no candidate is assigned to them.
+async function deleteBlocked(entity: Entity, ids: number[]): Promise<string | null> {
+  if (entity !== "positions" && entity !== "partylists") return null;
+  const valid = ids.filter((id) => Number.isFinite(id));
+  if (!valid.length) return null;
+  const where = entity === "positions" ? { positionId: { in: valid } } : { partylistId: { in: valid } };
+  const inUse = await prisma.candidate.groupBy({
+    by: [entity === "positions" ? "positionId" : "partylistId"],
+    where,
+    _count: { _all: true },
+  });
+  if (!inUse.length) return null;
+  const label = entity === "positions" ? "position" : "partylist";
+  const total = inUse.reduce((sum, row: any) => sum + (row._count?._all ?? 0), 0);
+  const names = await delegate(entity).findMany({ where: { id: { in: valid } }, select: { name: true } });
+  const listed = names.map((r: any) => r.name).filter(Boolean).join(", ");
+  return `Cannot delete: ${total} candidate(s) are still assigned to this ${label}${listed ? ` (${listed})` : ""}. Remove or reassign them first.`;
+}
+
 async function handleStats() {
   const [positions, candidates, partylists, sections, users, votes, auditLogs, securityEvents] = await Promise.all([
     prisma.position.count(), prisma.candidate.count(), prisma.partylist.count(),
@@ -69,21 +114,141 @@ async function handleStats() {
 }
 
 async function handleResults() {
-  const counts = await prisma.voteCount.findMany({
-    include: { position: true, candidate: { include: { partylist: true } } },
-    orderBy: [{ positionId: "asc" }],
+  const [positions, counts, totalVotes] = await Promise.all([
+    prisma.position.findMany({
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      include: {
+        candidates: {
+          orderBy: { name: "asc" },
+          include: { partylist: true },
+        },
+      },
+    }),
+    prisma.voteCount.findMany({ select: { candidateId: true, voteCount: true } }),
+    prisma.vote.count(),
+  ]);
+
+  const byCandidate = new Map<number, number>();
+  for (const c of counts) byCandidate.set(c.candidateId, c.voteCount ?? 0);
+
+  /* Every candidate is listed, including those with zero votes, and the
+     winning badge follows the highest count per position (ties all win). */
+  const data = positions.map((p) => {
+    const rows = p.candidates.map((c) => ({
+      candidateId: c.id,
+      name: c.name,
+      partylist: c.partylist?.name || null,
+      partylistColor: c.partylist?.badgeColor || "#1e40af",
+      partylistTextColor: c.partylist?.badgeTextColor || "#ffffff",
+      imagePath: c.imagePath || null,
+      votes: byCandidate.get(c.id) ?? 0,
+    }));
+    rows.sort((a, b) => b.votes - a.votes || a.name.localeCompare(b.name));
+    const max = rows.reduce((m, r) => Math.max(m, r.votes), 0);
+    return {
+      positionId: p.id,
+      position: p.name,
+      candidates: rows.map((r) => ({ ...r, isWinning: max > 0 && r.votes === max })),
+    };
   });
-  const results: Record<string, any> = {};
-  for (const c of counts) {
-    const p = c.position.name;
-    results[p] = results[p] || { position: p, candidates: [] };
-    results[p].candidates.push({ candidateId: c.candidateId, name: c.candidate.name, partylist: c.candidate.partylist?.name || "", votes: c.voteCount ?? 0 });
+
+  return NextResponse.json({ success: true, data, totalVotes });
+}
+
+/* Vote Lookup, the way the old admin screens did it: list the sections with a
+   voter count, search voters by name or email, list one section's voters and
+   show the picks of one ballot. */
+async function handleVoteLookup(req: Request) {
+  const url = new URL(req.url);
+  const mode = url.searchParams.get("mode") || "search";
+
+  if (mode === "sections") {
+    const [sections, counts] = await Promise.all([
+      prisma.section.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+      prisma.vote.groupBy({ by: ["sectionId"], _count: { _all: true } }),
+    ]);
+    const bySection = new Map<number, number>();
+    for (const c of counts) if (c.sectionId != null) bySection.set(c.sectionId, c._count?._all ?? 0);
+    return NextResponse.json({
+      success: true,
+      data: sections.map((s) => ({ id: s.id, name: s.name, voterCount: bySection.get(s.id) ?? 0 })),
+    });
   }
-  for (const r of Object.values(results)) r.candidates.sort((a: any, b: any) => b.votes - a.votes);
-  // Positions with no votes yet still appear with zero counts.
-  const all = await prisma.position.findMany({ orderBy: [{ sortOrder: "asc" }] });
-  for (const p of all) if (!results[p.name]) results[p.name] = { position: p.name, candidates: [] };
-  return NextResponse.json({ success: true, data: Object.values(results), totalVotes: await prisma.vote.count() });
+
+  if (mode === "detail") {
+    const voterId = url.searchParams.get("voter_id") || "";
+    if (!voterId)
+      return NextResponse.json({ success: false, error: "Missing voter ID" }, { status: 422 });
+    const vote = await prisma.vote.findFirst({
+      where: { voterIdentifier: voterId },
+      include: {
+        details: {
+          include: {
+            position: { select: { name: true, sortOrder: true } },
+            candidate: { include: { partylist: true } },
+          },
+        },
+      },
+    });
+    if (!vote) return NextResponse.json({ success: false, error: "Vote not found" }, { status: 404 });
+    const positions = vote.details
+      .slice()
+      .sort((a, b) => (a.position?.sortOrder ?? 0) - (b.position?.sortOrder ?? 0))
+      .map((d) => ({
+        positionId: d.positionId,
+        positionName: d.position?.name || "-",
+        candidateName: d.candidate?.name || "-",
+        imagePath: d.candidate?.imagePath || null,
+        partylistName: d.candidate?.partylist?.name || null,
+        partylistColor: d.candidate?.partylist?.badgeColor || "#1e40af",
+        partylistTextColor: d.candidate?.partylist?.badgeTextColor || "#ffffff",
+      }));
+    return NextResponse.json({
+      success: true,
+      data: {
+        voterIdentifier: vote.voterIdentifier,
+        voterName: vote.voterName || "Unknown",
+        email: vote.email || "-",
+        votedAt: vote.votedAt ? new Date(vote.votedAt).toLocaleString() : "-",
+        positions,
+      },
+    });
+  }
+
+  const q = (url.searchParams.get("q") || "").trim();
+  const sectionId = Number(url.searchParams.get("section_id") || 0);
+
+  if (sectionId > 0) {
+    const votes = await prisma.vote.findMany({
+      where: { sectionId },
+      orderBy: { voterName: "asc" },
+    });
+    return NextResponse.json({
+      success: true,
+      data: votes.map((v) => ({
+        voterIdentifier: v.voterIdentifier,
+        voterName: v.voterName || "Unknown",
+        email: v.email || "-",
+        votedAt: v.votedAt ? new Date(v.votedAt).toLocaleString() : "-",
+      })),
+    });
+  }
+
+  if (q.length < 2) return NextResponse.json({ success: true, data: [] });
+  const votes = await prisma.vote.findMany({
+    where: { OR: [{ voterName: { contains: q } }, { email: { contains: q } }] },
+    orderBy: { votedAt: "desc" },
+    take: 20,
+  });
+  return NextResponse.json({
+    success: true,
+    data: votes.map((v) => ({
+      voterIdentifier: v.voterIdentifier,
+      voterName: v.voterName || "Unknown",
+      email: v.email || "-",
+      votedAt: v.votedAt ? new Date(v.votedAt).toLocaleString() : "-",
+    })),
+  });
 }
 
 async function handleLogs() {
@@ -104,7 +269,22 @@ async function handleSessions() {
   const rows = await prisma.sessionRow.findMany({ orderBy: { lastActivity: "desc" }, take: 200 });
   return NextResponse.json({
     success: true,
-    data: rows.map((r) => ({ id: r.id, userType: r.userType, userId: r.userId, ip: r.ip, userAgent: r.userAgent, lastActivity: new Date(r.lastActivity * 1000).toISOString() })),
+    data: rows.map((r) => {
+      let meta: any = {};
+      try { meta = JSON.parse(r.payload || "{}"); } catch {}
+      return {
+        id: r.id,
+        userType: r.userType,
+        userId: r.userId,
+        ip: r.ip,
+        userAgent: r.userAgent,
+        lastActivity: new Date(r.lastActivity * 1000).toISOString(),
+        voter: meta.guest
+          ? `Guest (${meta.username || "guest"})`
+          : meta.name || meta.username || null,
+        host: meta.username || null,
+      };
+    }),
   });
 }
 
@@ -112,9 +292,20 @@ export async function GET(req: Request, ctx: { params: Promise<{ parts: string[]
   const admin = await requireAdmin();
   if (!admin) return NextResponse.json({ success: false, error: "Admin login required" }, { status: 401 });
   const seg = (await ctx.params).parts[0];
+  const perms = await adminPermissions(admin.userId);
+  const isSuper = admin.role === "superadmin";
   try {
+    /* Accounts, audit logs and sessions are permission-gated on the server too,
+       so hiding a menu item is not the only thing stopping access. */
+    if (seg === "users" && !isSuper && !perms.canManageAccounts)
+      return NextResponse.json({ success: false, error: "You are not allowed to manage accounts" }, { status: 403 });
+    if (seg === "logs" && !isSuper && !perms.canManageAuditLogs)
+      return NextResponse.json({ success: false, error: "You are not allowed to view audit logs" }, { status: 403 });
+    if (seg === "sessions" && !isSuper && !perms.canManageSessions)
+      return NextResponse.json({ success: false, error: "You are not allowed to manage sessions" }, { status: 403 });
     if (seg === "stats") return await handleStats();
     if (seg === "results") return await handleResults();
+    if (seg === "votes") return await handleVoteLookup(req);
     if (seg === "logs") return await handleLogs();
     if (seg === "sessions") return await handleSessions();
     if (seg === "settings") return NextResponse.json({ success: true, data: await getSwitch() });
@@ -131,19 +322,56 @@ export async function POST(req: Request, ctx: { params: Promise<{ parts: string[
   if (!admin) return NextResponse.json({ success: false, error: "Admin login required" }, { status: 401 });
   const seg = (await ctx.params).parts[0];
   const body = await req.json().catch(() => ({}));
+  const perms = await adminPermissions(admin.userId);
+  const isSuper = admin.role === "superadmin";
   try {
+    if (seg === "users" && !isSuper && !perms.canManageAccounts)
+      return NextResponse.json({ success: false, error: "You are not allowed to manage accounts" }, { status: 403 });
+    if (seg === "logs" && !isSuper && !perms.canManageAuditLogs)
+      return NextResponse.json({ success: false, error: "You are not allowed to manage audit logs" }, { status: 403 });
+    if (seg === "sessions" && !isSuper && !perms.canManageSessions)
+      return NextResponse.json({ success: false, error: "You are not allowed to manage sessions" }, { status: 403 });
+    if (seg === "settings" && !isSuper && !perms.canManageVote)
+      return NextResponse.json({ success: false, error: "You are not allowed to change voting controls" }, { status: 403 });
     if (seg === "settings") {
       const patch: any = {};
       for (const k of ["enable_vote", "enable_login", "enable_guest", "enable_site", "enable_test_vote"])
         if (body[k] !== undefined) patch[k] = body[k] ? 1 : 0;
+      const before = await getSwitch();
       const next = await updateSwitch(patch);
-      await audit(req, admin.userId, "UPDATE", "votingswitch", 1, `Updated election switches ${JSON.stringify(patch)}`);
+      await audit(
+        req,
+        admin.userId,
+        "UPDATE",
+        "votingswitch",
+        1,
+        `Updated election switches ${JSON.stringify(patch)}`,
+        before,
+        next,
+      );
       return NextResponse.json({ success: true, data: next });
+    }
+    if (seg === "verify-password") {
+      const me = await getSessionUser();
+      const password = String(body.password || "");
+      if (!me || !password)
+        return NextResponse.json({ success: false, error: "Password required" }, { status: 422 });
+      const user = await prisma.user.findUnique({ where: { id: me.userId } });
+      if (!user || !(await verifyPassword(password, user.password))) {
+        await securityEvent(req, me.userId, "RESULTS_PASSWORD_FAILED", "Wrong password when showing results");
+        return NextResponse.json({ success: false, error: "Incorrect password." }, { status: 401 });
+      }
+      return NextResponse.json({ success: true });
     }
     if (seg === "sessions" && body.action === "revoke" && body.id) {
       await prisma.sessionRow.delete({ where: { id: String(body.id) } }).catch(() => {});
       await audit(req, admin.userId, "DELETE", "sessions", String(body.id), "Revoked a session");
       return NextResponse.json({ success: true });
+    }
+    if (seg === "sessions" && body.action === "revoke-all") {
+      const gone = await prisma.sessionRow.deleteMany({});
+      await audit(req, admin.userId, "DELETE", "sessions", null, `Revoked all sessions (${gone.count})`);
+      return NextResponse.json({ success: true, count: gone.count });
     }
     if (seg === "results" && body.action === "delete-all") {
       if (admin.role !== "superadmin")
@@ -161,15 +389,36 @@ export async function POST(req: Request, ctx: { params: Promise<{ parts: string[
 
     const entity = seg as Entity;
     const d = delegate(entity);
+    if (body.action === "reorder") {
+      const order = (body.order || []).map((o: any) => ({ id: Number(o.id), sortOrder: Number(o.sortOrder) })).filter((o: any) => o.id);
+      for (const o of order) await d.update({ where: { id: o.id }, data: { sortOrder: o.sortOrder } });
+      await audit(req, admin.userId, "UPDATE", entity, order.map((o: any) => o.id).join(","), `Reordered ${entity}`);
+      return NextResponse.json({ success: true });
+    }
     if (body.action === "delete") {
+      const blocked = await deleteBlocked(entity, [Number(body.id)]);
+      if (blocked) return NextResponse.json({ success: false, error: blocked }, { status: 409 });
+      const before = await d.findUnique({ where: { id: Number(body.id) } }).catch(() => null);
       await d.delete({ where: { id: Number(body.id) } });
-      await audit(req, admin.userId, "DELETE", entity, body.id, `Deleted ${entity} ${body.id}`);
+      await audit(req, admin.userId, "DELETE", entity, body.id, `Deleted ${entity} ${body.id}`, describe(before), null);
       return NextResponse.json({ success: true });
     }
     if (body.action === "bulk-delete") {
       const ids = (body.ids || []).map(Number).filter(Boolean);
+      const blocked = await deleteBlocked(entity, ids);
+      if (blocked) return NextResponse.json({ success: false, error: blocked }, { status: 409 });
+      const before = await d.findMany({ where: { id: { in: ids } } }).catch(() => []);
       await d.deleteMany({ where: { id: { in: ids } } });
-      await audit(req, admin.userId, "DELETE", entity, ids.join(","), `Deleted ${entity} ${ids.join(", ")}`);
+      await audit(
+        req,
+        admin.userId,
+        "DELETE",
+        entity,
+        ids.join(","),
+        `Deleted ${entity} ${ids.join(", ")}`,
+        before.map(describe),
+        null,
+      );
       return NextResponse.json({ success: true });
     }
     const id = body.id ? Number(body.id) : undefined;
@@ -177,8 +426,19 @@ export async function POST(req: Request, ctx: { params: Promise<{ parts: string[
     const pw = data._password;
     delete data._password;
     if (pw) data.password = await hashPassword(pw);
+    const before = id ? await d.findUnique({ where: { id } }).catch(() => null) : null;
     const row = id ? await d.update({ where: { id }, data }) : await d.create({ data });
-    await audit(req, admin.userId, id ? "UPDATE" : "CREATE", entity, row.id, `${id ? "Updated" : "Created"} ${entity} ${row.name ?? row.username ?? row.id}`);
+    const label = row.name ?? row.username ?? row.id;
+    await audit(
+      req,
+      admin.userId,
+      id ? "UPDATE" : "CREATE",
+      entity,
+      row.id,
+      `${id ? "Updated" : "Created"} ${entity} ${label}`,
+      id ? describe(before) : null,
+      describe(row),
+    );
     const { password, ...safe } = row as any;
     return NextResponse.json({ success: true, data: safe });
   } catch (e: any) {
