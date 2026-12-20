@@ -516,6 +516,17 @@ export async function POST(req: Request, ctx: { params: Promise<{ parts: string[
     const pw = data._password;
     delete data._password;
     if (pw) data.password = await hashPassword(pw);
+    /* Only one default winner per position: marking this candidate clears the
+       flag on the others in the same position, so the ballot lock is never
+       ambiguous. */
+    if (entity === "candidates" && data.isDefaultWinner === true) {
+      const posId = data.positionId ?? (id ? (await d.findUnique({ where: { id } }))?.positionId : null);
+      if (posId)
+        await d.updateMany({
+          where: { positionId: Number(posId), isDefaultWinner: true, ...(id ? { id: { not: id } } : {}) },
+          data: { isDefaultWinner: false },
+        });
+    }
     const before = id ? await d.findUnique({ where: { id } }).catch(() => null) : null;
     const row = id ? await d.update({ where: { id }, data }) : await d.create({ data });
     const label = row.name ?? row.username ?? row.id;

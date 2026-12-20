@@ -161,6 +161,7 @@ export default function DashboardPage() {
         partylistId: row?.partylistId ? String(row.partylistId) : "",
         platform: row?.platform || "",
         imagePath: row?.imagePath || "",
+        isDefaultWinner: !!row?.isDefaultWinner,
       });
   }
 
@@ -318,7 +319,14 @@ export default function DashboardPage() {
                     className="rounded-2xl border border-zinc-200/60 dark:border-zinc-800/60 bg-white dark:bg-zinc-900 p-4"
                   >
                     <div className="flex items-start justify-between gap-3 mb-2">
-                      <p className="font-semibold text-zinc-900 dark:text-white">{row.name}</p>
+                      <p className="font-semibold text-zinc-900 dark:text-white">
+                        {row.name}
+                        {section === "candidates" && row.isDefaultWinner ? (
+                          <span className="ml-2 px-2 py-0.5 rounded-md bg-amber-400 text-amber-950 text-[10px] font-black uppercase tracking-widest align-middle">
+                            Winner
+                          </span>
+                        ) : null}
+                      </p>
                       {isSuperAdmin && canEdit ? (
                         <input
                           type="checkbox"
@@ -446,7 +454,14 @@ export default function DashboardPage() {
                             />
                           </td>
                         ) : null}
-                        <td className="px-4 py-3 font-semibold text-zinc-900 dark:text-white">{row.name}</td>
+                        <td className="px-4 py-3 font-semibold text-zinc-900 dark:text-white">
+                          {row.name}
+                          {section === "candidates" && row.isDefaultWinner ? (
+                            <span className="ml-2 px-2 py-0.5 rounded-md bg-amber-400 text-amber-950 text-[10px] font-black uppercase tracking-widest align-middle">
+                              Winner
+                            </span>
+                          ) : null}
+                        </td>
                         <td className="px-4 py-3 text-zinc-500 dark:text-zinc-400">
                           {section === "candidates" ? row.position?.name || "-" : row.description || "-"}
                         </td>
@@ -705,6 +720,28 @@ export default function DashboardPage() {
                   onChange={(e) => setForm({ ...form, platform: e.target.value })}
                 />
               </Field>
+
+              {/* A default winner locks the whole position on the ballot and is
+                  pre-selected for every voter. Only one per position. */}
+              <div className="mb-4 p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50">
+                <label className="flex items-start gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 rounded"
+                    checked={!!form.isDefaultWinner}
+                    onChange={(e) => setForm({ ...form, isDefaultWinner: e.target.checked })}
+                  />
+                  <span>
+                    <span className="block text-sm font-semibold text-zinc-900 dark:text-white">
+                      Default Winner
+                    </span>
+                    <span className="block text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      Marks this candidate as the fixed winner of the position. The position is locked on
+                      the ballot and every voter gets this pick preselected.
+                    </span>
+                  </span>
+                </label>
+              </div>
             </div>
             <div className="shrink-0 px-6 pb-6 pt-2 flex flex-col sm:flex-row justify-end gap-3">
               <button onClick={() => setModal(null)} className="btn-secondary w-full sm:w-auto">
