@@ -423,12 +423,22 @@ div:where(.swal2-container) button:where(.swal2-styled):disabled {
 }
 
 /* ===== ASCII COVER (dashboard welcome screen) ===== */
+/* Locked to one monospace family that actually carries the block glyph
+   (U+2588). ui-monospace/SF Mono on iOS lacks it, so the blocks used to fall
+   back to a proportional face while the spaces stayed monospaced - that made
+   the letters drift apart on phones. */
 .ascii-cover {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-family: "Courier New", Courier, monospace;
+  font-variant-ligatures: none;
+  font-kerning: none;
+  font-feature-settings: normal;
+  letter-spacing: 0;
   line-height: 1.05;
   white-space: pre;
   text-align: center;
   margin: 0;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 @keyframes ascii-rainbow-slide {
@@ -493,8 +503,13 @@ div:where(.swal2-container) button:where(.swal2-styled):disabled {
   --ascii-size: min(1.5rem, 2.3vw);
 }
 
-.ascii-cover-shell .ascii-cover {
-  font-size: var(--ascii-size);
+/* The letters are SVG rectangles, so they line up on every device.
+   Height follows the same size variable the logo uses. */
+.ascii-cover-svg {
+  display: block;
+  height: calc(var(--ascii-size) * 7);
+  width: auto;
+  max-width: 100%;
 }
 
 .logo-coin-img {

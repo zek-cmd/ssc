@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, adminPermissions, audit, hashPassword, verifyPassword, getSessionUser, securityEvent } from "@/lib/auth";
 import { getSwitch, updateSwitch } from "@/lib/settings";
+import { accountAccess } from "@/lib/accounts";
 
 const ENTITIES = ["positions", "candidates", "partylists", "sections", "users"] as const;
 type Entity = (typeof ENTITIES)[number];
@@ -68,7 +69,7 @@ function clean(entity: Entity, body: any, isUpdate: boolean) {
   return data;
 }
 
-async function listEntity(entity: Entity) {
+async function listEntity(entity: Entity, access?: "full" | "manage" | "password" | "none", meId?: number) {
   const d = delegate(entity);
   if (entity === "candidates")
     return d.findMany({
@@ -76,7 +77,13 @@ async function listEntity(entity: Entity) {
       orderBy: [{ positionId: "asc" }, { name: "asc" }],
     });
   if (entity === "users") {
-    const rows = await d.findMany({ orderBy: { createdAt: "desc" } });
+    /* The old AccountController narrowed the list per access level: a plain
+       manager never saw superadmin rows, and a password-only admin saw just
+       voter accounts plus its own row. */
+    let where: any = undefined;
+    if (access === "manage") where = { role: { not: "superadmin" } };
+    if (access === "password") where = { OR: [{ role: "voter" }, { id: meId ?? -1 }] };
+    const rows = await d.findMany({ where, orderBy: { createdAt: "desc" } });
     return rows.map(({ password, ...rest }: any) => rest);
   }
   return d.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
@@ -297,7 +304,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ parts: string[]
   try {
     /* Accounts, audit logs and sessions are permission-gated on the server too,
        so hiding a menu item is not the only thing stopping access. */
-    if (seg === "users" && !isSuper && !perms.canManageAccounts)
+    if (seg === "users" && accountAccess(admin.role, perms) === "none")
       return NextResponse.json({ success: false, error: "You are not allowed to manage accounts" }, { status: 403 });
     if (seg === "logs" && !isSuper && !perms.canManageAuditLogs)
       return NextResponse.json({ success: false, error: "You are not allowed to view audit logs" }, { status: 403 });
@@ -309,8 +316,18 @@ export async function GET(req: Request, ctx: { params: Promise<{ parts: string[]
     if (seg === "logs") return await handleLogs();
     if (seg === "sessions") return await handleSessions();
     if (seg === "settings") return NextResponse.json({ success: true, data: await getSwitch() });
-    if ((ENTITIES as readonly string[]).includes(seg))
+    if ((ENTITIES as readonly string[]).includes(seg)) {
+      if (seg === "users") {
+        const access = accountAccess(admin.role, perms);
+        return NextResponse.json({
+          success: true,
+          data: await listEntity("users", access, admin.userId),
+          access,
+          meId: admin.userId,
+        });
+      }
       return NextResponse.json({ success: true, data: await listEntity(seg as Entity) });
+    }
     return NextResponse.json({ success: false, error: "Unknown admin endpoint" }, { status: 404 });
   } catch (e: any) {
     return NextResponse.json({ success: false, error: e?.message || "Request failed" }, { status: 500 });
@@ -325,7 +342,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ parts: string[
   const perms = await adminPermissions(admin.userId);
   const isSuper = admin.role === "superadmin";
   try {
-    if (seg === "users" && !isSuper && !perms.canManageAccounts)
+    if (seg === "users" && accountAccess(admin.role, perms) === "none")
       return NextResponse.json({ success: false, error: "You are not allowed to manage accounts" }, { status: 403 });
     if (seg === "logs" && !isSuper && !perms.canManageAuditLogs)
       return NextResponse.json({ success: false, error: "You are not allowed to manage audit logs" }, { status: 403 });
@@ -333,6 +350,19 @@ export async function POST(req: Request, ctx: { params: Promise<{ parts: string[
       return NextResponse.json({ success: false, error: "You are not allowed to manage sessions" }, { status: 403 });
     if (seg === "settings" && !isSuper && !perms.canManageVote)
       return NextResponse.json({ success: false, error: "You are not allowed to change voting controls" }, { status: 403 });
+    /* Positions, candidates, partylists and sections are the election info the
+       old dashboard gated behind can_edit_info. An account without it sees the
+       lists read-only, so the write endpoint refuses instead of relying on the
+       hidden buttons. */
+    if (
+      (seg === "positions" || seg === "candidates" || seg === "partylists" || seg === "sections") &&
+      !isSuper &&
+      !perms.canEditInfo
+    )
+      return NextResponse.json(
+        { success: false, error: "You do not have permission to edit election information" },
+        { status: 403 },
+      );
     if (seg === "settings") {
       const patch: any = {};
       for (const k of ["enable_vote", "enable_login", "enable_guest", "enable_site", "enable_test_vote"])
@@ -389,6 +419,43 @@ export async function POST(req: Request, ctx: { params: Promise<{ parts: string[
 
     const entity = seg as Entity;
     const d = delegate(entity);
+    /* Account rules from the old AccountController: only a superadmin may add
+       or delete accounts, a manager may edit but never a superadmin row, and a
+       password-only admin may change nothing but the password of a voter
+       account (or its own). */
+    const access = entity === "users" ? accountAccess(admin.role, perms) : "full";
+    if (entity === "users") {
+      const targetId = body.id ? Number(body.id) : null;
+      const target = targetId ? await prisma.user.findUnique({ where: { id: targetId } }).catch(() => null) : null;
+      if ((body.action === "delete" || body.action === "bulk-delete") && access !== "full")
+        return NextResponse.json({ success: false, error: "Only a superadmin can delete accounts" }, { status: 403 });
+      if (body.action === "delete" && Number(body.id) === admin.userId)
+        return NextResponse.json({ success: false, error: "You cannot delete your own account" }, { status: 422 });
+      if (body.action === "bulk-delete") {
+        const ids = (body.ids || []).map(Number).filter(Boolean);
+        if (ids.includes(admin.userId))
+          return NextResponse.json({ success: false, error: "You cannot delete your own account" }, { status: 422 });
+      }
+      if (body.action !== "delete" && body.action !== "bulk-delete") {
+        if (!targetId && access !== "full")
+          return NextResponse.json({ success: false, error: "Only a superadmin can add accounts" }, { status: 403 });
+        if (target && access === "manage" && target.role === "superadmin")
+          return NextResponse.json({ success: false, error: "You cannot modify a superadmin account" }, { status: 403 });
+        if (target && access === "password") {
+          const own = target.id === admin.userId;
+          if (target.role !== "voter" && !own)
+            return NextResponse.json({ success: false, error: "You can only change voter passwords" }, { status: 403 });
+          if (!own && !body.password)
+            return NextResponse.json({ success: false, error: "Password is required" }, { status: 422 });
+        }
+        if (targetId === admin.userId) {
+          if (body.enabled === false)
+            return NextResponse.json({ success: false, error: "You cannot disable your own account" }, { status: 422 });
+          if (target && body.role && body.role !== target.role)
+            return NextResponse.json({ success: false, error: "You cannot change your own role" }, { status: 422 });
+        }
+      }
+    }
     if (body.action === "reorder") {
       const order = (body.order || []).map((o: any) => ({ id: Number(o.id), sortOrder: Number(o.sortOrder) })).filter((o: any) => o.id);
       for (const o of order) await d.update({ where: { id: o.id }, data: { sortOrder: o.sortOrder } });
@@ -422,7 +489,23 @@ export async function POST(req: Request, ctx: { params: Promise<{ parts: string[
       return NextResponse.json({ success: true });
     }
     const id = body.id ? Number(body.id) : undefined;
-    const data = clean(entity, body, !!id);
+    /* Required fields, checked on the server as well as in the modal: a record
+       can never be saved half filled. */
+    if (entity !== "users") {
+      const name = body.name === undefined ? undefined : String(body.name).trim();
+      if ((!id && !name) || (id && name === ""))
+        return NextResponse.json({ success: false, error: "Name is required" }, { status: 422 });
+      if (entity === "candidates" && !id && !Number(body.positionId))
+        return NextResponse.json({ success: false, error: "Position is required" }, { status: 422 });
+    }
+    let data = clean(entity, body, !!id);
+    /* A password-only admin sends exactly one thing: the new password. */
+    if (entity === "users" && access === "password") {
+      data = {};
+      if (body.password) data._password = String(body.password);
+      if (!data._password)
+        return NextResponse.json({ success: false, error: "Password is required" }, { status: 422 });
+    }
     const pw = data._password;
     delete data._password;
     if (pw) data.password = await hashPassword(pw);

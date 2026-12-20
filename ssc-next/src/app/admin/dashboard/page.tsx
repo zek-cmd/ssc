@@ -46,6 +46,7 @@ function CardRow({ label, value }: { label: string; value: React.ReactNode }) {
 export default function DashboardPage() {
   const [counts, setCounts] = useState({ positions: 0, candidates: 0, partylists: 0, votes: 0 });
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [canEdit, setCanEdit] = useState(false);
 
   const [section, setSection] = useState<Section>("none");
   const [rows, setRows] = useState<Record<Section, Row[]>>({ none: [], positions: [], candidates: [], partylists: [] });
@@ -67,7 +68,7 @@ export default function DashboardPage() {
 
   /* Old dashboard.js: positions and partylists are reordered by dragging the
      handle, and the new sort order is saved straight away. */
-  const sortable = (section === "positions" || section === "partylists") && !debouncedQuery.trim();
+  const sortable = (section === "positions" || section === "partylists") && canEdit && !debouncedQuery.trim();
 
   async function moveRow(fromId: number, toId: number) {
     const list = [...(rows[section] || [])];
@@ -111,7 +112,10 @@ export default function DashboardPage() {
     window.addEventListener("ssc:voting-controls", onControls);
     fetch("/api/auth")
       .then((r) => r.json())
-      .then((d) => setIsSuperAdmin(d?.user?.role === "superadmin"))
+      .then((d) => {
+        setIsSuperAdmin(d?.user?.role === "superadmin");
+        setCanEdit(!!d?.user?.canEditInfo);
+      })
       .catch(() => {});
     return () => window.removeEventListener("ssc:voting-controls", onControls);
   }, [loadStats]);
@@ -138,6 +142,8 @@ export default function DashboardPage() {
   const visible = filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE);
 
   function openModal(kind: "position" | "candidate" | "partylist", row?: Row) {
+    /* A read-only admin (no can_edit_info) never gets the form open. */
+    if (!canEdit) return;
     setEditing(row || null);
     setModal(kind);
     if (kind === "position") setForm({ name: row?.name || "", description: row?.description || "" });
@@ -177,6 +183,14 @@ export default function DashboardPage() {
   }
 
   async function save(kind: "position" | "candidate" | "partylist") {
+    /* Required fields, matching the old modal: no record may be saved half
+       filled. The server refuses the same way if this is ever bypassed. */
+    if (!String(form.name || "").trim())
+      return swalFire({ text: "Name is required", icon: "error" });
+    if (kind === "candidate" && !form.positionId)
+      return swalFire({ text: "Please select a position", icon: "error" });
+    if (kind === "candidate" && uploading)
+      return swalFire({ text: "Please wait for the image upload to finish", icon: "error" });
     const endpoint = kind === "position" ? "positions" : kind === "candidate" ? "candidates" : "partylists";
     setSaving(true);
     const body: Record<string, any> = { ...form };
@@ -283,7 +297,7 @@ export default function DashboardPage() {
                   }}
                 />
               </div>
-              {isSuperAdmin ? (
+              {isSuperAdmin && canEdit ? (
                 <button
                   onClick={bulkDelete}
                   className={`btn-secondary text-sm w-full sm:w-auto ${selected.length ? "" : "hidden"}`}
@@ -305,7 +319,7 @@ export default function DashboardPage() {
                   >
                     <div className="flex items-start justify-between gap-3 mb-2">
                       <p className="font-semibold text-zinc-900 dark:text-white">{row.name}</p>
-                      {isSuperAdmin ? (
+                      {isSuperAdmin && canEdit ? (
                         <input
                           type="checkbox"
                           className="rounded mt-1"
@@ -328,23 +342,27 @@ export default function DashboardPage() {
                       <CardRow label="Partylist" value={row.partylist?.name || "None"} />
                     ) : null}
                     <div className="mt-3 flex gap-3">
-                      <button
-                        onClick={() =>
-                          openModal(
-                            section === "positions" ? "position" : section === "candidates" ? "candidate" : "partylist",
-                            row
-                          )
-                        }
-                        className="flex-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/30"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        onClick={() => remove(section as "positions" | "candidates" | "partylists", Number(row.id))}
-                        className="flex-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30"
-                      >
-                        Delete
-                      </button>
+                      {canEdit ? (
+                        <>
+                          <button
+                            onClick={() =>
+                              openModal(
+                                section === "positions" ? "position" : section === "candidates" ? "candidate" : "partylist",
+                                row
+                              )
+                            }
+                            className="flex-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/30"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            onClick={() => remove(section as "positions" | "candidates" | "partylists", Number(row.id))}
+                            className="flex-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30"
+                          >
+                            Delete
+                          </button>
+                        </>
+                      ) : null}
                     </div>
                   </div>
                 ))
@@ -355,7 +373,7 @@ export default function DashboardPage() {
               <table className="w-full text-sm">
                 <thead className="thead-desktop">
                   <tr className="border-b border-zinc-200/60 dark:border-zinc-800/60">
-                    {isSuperAdmin ? (
+                    {isSuperAdmin && canEdit ? (
                       <th className="px-4 py-3 text-left">
                         <input
                           type="checkbox"
@@ -375,7 +393,9 @@ export default function DashboardPage() {
                     {section === "candidates" ? (
                       <th className="px-4 py-3 text-left font-semibold text-zinc-500 dark:text-zinc-400">Partylist</th>
                     ) : null}
-                    <th className="px-4 py-3 text-left font-semibold text-zinc-500 dark:text-zinc-400">Actions</th>
+                    {canEdit ? (
+                      <th className="px-4 py-3 text-left font-semibold text-zinc-500 dark:text-zinc-400">Actions</th>
+                    ) : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -410,7 +430,7 @@ export default function DashboardPage() {
                             </svg>
                           </td>
                         ) : null}
-                        {isSuperAdmin ? (
+                        {isSuperAdmin && canEdit ? (
                           <td className="px-4 py-3">
                             <input
                               type="checkbox"
@@ -434,25 +454,29 @@ export default function DashboardPage() {
                           <td className="px-4 py-3 text-zinc-500 dark:text-zinc-400">{row.partylist?.name || "None"}</td>
                         ) : null}
                         <td className="px-4 py-3">
-                          <div className="flex gap-2">
-                            <button
-                              onClick={() =>
-                                openModal(
-                                  section === "positions" ? "position" : section === "candidates" ? "candidate" : "partylist",
-                                  row
-                                )
-                              }
-                              className="text-xs font-semibold text-blue-600 hover:text-blue-500"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              onClick={() => remove(section as "positions" | "candidates" | "partylists", Number(row.id))}
-                              className="text-xs font-semibold text-red-500 hover:text-red-400"
-                            >
-                              Delete
-                            </button>
-                          </div>
+                          {canEdit ? (
+                            <div className="flex gap-2">
+                              <button
+                                onClick={() =>
+                                  openModal(
+                                    section === "positions" ? "position" : section === "candidates" ? "candidate" : "partylist",
+                                    row
+                                  )
+                                }
+                                className="text-xs font-semibold text-blue-600 hover:text-blue-500"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                onClick={() => remove(section as "positions" | "candidates" | "partylists", Number(row.id))}
+                                className="text-xs font-semibold text-red-500 hover:text-red-400"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-zinc-400 dark:text-zinc-500">Read only</span>
+                          )}
                         </td>
                       </tr>
                     ))
@@ -484,18 +508,20 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <button
-            id="dynamicAddBtn"
-            onClick={() =>
-              openModal(section === "positions" ? "position" : section === "candidates" ? "candidate" : "partylist")
-            }
-            className="fixed bottom-24 right-4 lg:bottom-8 lg:right-8 z-20 w-14 h-14 rounded-full bg-blue-600 text-white shadow-lg shadow-blue-600/30 hover:bg-blue-700 hover:shadow-xl hover:shadow-blue-600/40 active:scale-95 transition-all duration-300 flex items-center justify-center"
-            aria-label={`Add ${addLabel}`}
-          >
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 4v16m8-8H4" />
-            </svg>
-          </button>
+          {canEdit ? (
+            <button
+              id="dynamicAddBtn"
+              onClick={() =>
+                openModal(section === "positions" ? "position" : section === "candidates" ? "candidate" : "partylist")
+              }
+              className="fixed bottom-24 right-4 lg:bottom-8 lg:right-8 z-20 w-14 h-14 rounded-full bg-blue-600 text-white shadow-lg shadow-blue-600/30 hover:bg-blue-700 hover:shadow-xl hover:shadow-blue-600/40 active:scale-95 transition-all duration-300 flex items-center justify-center"
+              aria-label={`Add ${addLabel}`}
+            >
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 4v16m8-8H4" />
+              </svg>
+            </button>
+          ) : null}
         </div>
       )}
 
@@ -530,7 +556,7 @@ export default function DashboardPage() {
             onClick={() => setModal(null)}
             className="absolute inset-0 bg-zinc-950/60 backdrop-blur-sm"
           />
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md max-h-[90dvh] bg-white dark:bg-zinc-900 rounded-3xl shadow-2xl shadow-zinc-500/20 ring-1 ring-zinc-200 dark:ring-zinc-800 flex flex-col">
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full sm:max-w-md max-h-[100dvh] sm:max-h-[90dvh] bg-white dark:bg-zinc-900 rounded-none sm:rounded-3xl shadow-2xl shadow-zinc-500/20 ring-1 ring-zinc-200 dark:ring-zinc-800 flex flex-col">
             <div className="shrink-0 px-6 pt-6 pb-4">
               <h3 className="text-lg font-bold text-zinc-900 dark:text-white">
                 {editing ? "Edit" : "Add"} {modal === "position" ? "Position" : "Partylist"}
@@ -595,7 +621,7 @@ export default function DashboardPage() {
       {modal === "candidate" ? (
         <div className="fixed inset-0 z-50">
           <div onClick={() => setModal(null)} className="absolute inset-0 bg-zinc-950/60 backdrop-blur-sm" />
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[80%] lg:w-[60%] max-h-[90dvh] bg-white dark:bg-zinc-900 rounded-3xl shadow-2xl shadow-zinc-500/20 ring-1 ring-zinc-200 dark:ring-zinc-800 flex flex-col">
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full sm:w-[80%] lg:w-[60%] max-h-[100dvh] sm:max-h-[90dvh] bg-white dark:bg-zinc-900 rounded-none sm:rounded-3xl shadow-2xl shadow-zinc-500/20 ring-1 ring-zinc-200 dark:ring-zinc-800 flex flex-col">
             <div className="shrink-0 px-6 pt-6 pb-4">
               <h3 className="text-lg font-bold text-zinc-900 dark:text-white">
                 {editing ? "Edit" : "Add"} Candidate
@@ -607,6 +633,7 @@ export default function DashboardPage() {
                   <input
                     type="text"
                     autoComplete="off"
+                    required
                     className="input-field"
                     value={form.name || ""}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -615,6 +642,7 @@ export default function DashboardPage() {
                 <Field label="Position">
                   <select
                     className="input-field"
+                    required
                     value={form.positionId || ""}
                     onChange={(e) => setForm({ ...form, positionId: e.target.value })}
                   >
@@ -694,7 +722,7 @@ export default function DashboardPage() {
       {modal === "controls" ? (
         <div className="fixed inset-0 z-50">
           <div onClick={() => setModal(null)} className="absolute inset-0 bg-zinc-950/60 backdrop-blur-sm" />
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[80%] sm:max-w-md bg-white dark:bg-zinc-900 rounded-3xl shadow-2xl shadow-zinc-500/20 ring-1 ring-zinc-200 dark:ring-zinc-800 flex flex-col max-h-[85dvh]">
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full sm:w-[80%] sm:max-w-md bg-white dark:bg-zinc-900 rounded-none sm:rounded-3xl shadow-2xl shadow-zinc-500/20 ring-1 ring-zinc-200 dark:ring-zinc-800 flex flex-col max-h-[100dvh] sm:max-h-[85dvh]">
             <div className="flex items-center justify-between px-6 pt-6 pb-4 shrink-0">
               <h3 className="text-lg font-bold text-zinc-900 dark:text-white">Voting Controls</h3>
               <button

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { swalFire } from "@/lib/swal";
 import { useDebouncedValue } from "@/lib/use-debounce";
@@ -59,7 +60,10 @@ async function api(body?: unknown) {
 }
 
 export default function AccountsPage() {
+  const router = useRouter();
   const [users, setUsers] = useState<User[]>([]);
+  const [access, setAccess] = useState<"full" | "manage" | "password" | "none">("none");
+  const [meId, setMeId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
@@ -75,7 +79,16 @@ export default function AccountsPage() {
 
   async function load() {
     const d = await api();
+    if (d.success === false) {
+      /* No account access at all: the server refuses, so send the admin back
+         to the dashboard instead of showing an empty screen. */
+      setLoading(false);
+      router.replace("/admin/dashboard");
+      return;
+    }
     setUsers(d.data || []);
+    if (d.access) setAccess(d.access);
+    if (d.meId) setMeId(d.meId);
     setLoading(false);
   }
 
@@ -92,6 +105,7 @@ export default function AccountsPage() {
   }, [users, debouncedSearch]);
 
   function openAdd() {
+    if (access !== "full") return;
     setEditing(null);
     setForm({ ...BLANK });
     setPassword("");
@@ -114,8 +128,11 @@ export default function AccountsPage() {
       if (password !== confirmPassword) return toast.error("Passwords do not match");
     }
     if (!editing && !password) return toast.error("Please enter a password");
+    if (access === "password" && !password) return toast.error("Please enter a new password");
+    if (access === "manage" && form.role === "superadmin") return toast.error("Role not allowed");
     setSaving(true);
-    const d = await api({ ...form, id: editing ?? undefined, password: password || undefined });
+    const payload = access === "password" ? { id: editing ?? undefined, password } : { ...form, id: editing ?? undefined, password: password || undefined };
+    const d = await api(payload);
     setSaving(false);
     if (!d.success) return toast.error(d.error || "Save failed");
     toast.success(editing ? "Account updated" : "Account created");
@@ -124,6 +141,7 @@ export default function AccountsPage() {
   }
 
   async function remove(id: number) {
+    if (access !== "full" || id === meId) return;
     const ok = await swalFire({
       title: "Delete this account?",
       text: "This cannot be undone.",
@@ -141,7 +159,7 @@ export default function AccountsPage() {
   }
 
   async function bulkDelete() {
-    if (selected.length === 0) return;
+    if (selected.length === 0 || access !== "full") return;
     const ok = await swalFire({
       title: "Delete selected accounts?",
       text: `Delete ${selected.length} selected account(s)? This cannot be undone.`,
@@ -176,7 +194,7 @@ export default function AccountsPage() {
           <button
             type="button"
             onClick={bulkDelete}
-            className={`btn-secondary text-sm w-full sm:w-auto ${selected.length ? "" : "hidden"}`}
+            className={`btn-secondary text-sm w-full sm:w-auto ${selected.length && access === "full" ? "" : "hidden"}`}
           >
             Delete Selected
           </button>
@@ -199,14 +217,16 @@ export default function AccountsPage() {
                     <p className="font-semibold text-zinc-900 dark:text-white truncate">{u.username}</p>
                     <p className="text-sm text-zinc-500 dark:text-zinc-400 truncate">{u.name}</p>
                   </div>
-                  <input
-                    type="checkbox"
-                    className="rounded accent-blue-600 cursor-pointer mt-1"
-                    checked={selected.includes(u.id)}
-                    onChange={(e) =>
-                      setSelected((s) => (e.target.checked ? [...s, u.id] : s.filter((x) => x !== u.id)))
-                    }
-                  />
+                  {access === "full" ? (
+                    <input
+                      type="checkbox"
+                      className="rounded accent-blue-600 cursor-pointer mt-1"
+                      checked={selected.includes(u.id)}
+                      onChange={(e) =>
+                        setSelected((s) => (e.target.checked ? [...s, u.id] : s.filter((x) => x !== u.id)))
+                      }
+                    />
+                  ) : null}
                 </div>
                 <div className="flex justify-between gap-3 py-1.5">
                   <span className="text-zinc-500 dark:text-zinc-400">Role</span>
@@ -228,15 +248,17 @@ export default function AccountsPage() {
                     onClick={() => openEdit(u)}
                     className="flex-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/30"
                   >
-                    Edit
+                    {access === "password" ? "Change Password" : "Edit"}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => remove(u.id)}
-                    className="flex-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30"
-                  >
-                    Delete
-                  </button>
+                  {access === "full" && u.id !== meId ? (
+                    <button
+                      type="button"
+                      onClick={() => remove(u.id)}
+                      className="flex-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30"
+                    >
+                      Delete
+                    </button>
+                  ) : null}
                 </div>
               </div>
             ))
@@ -248,12 +270,14 @@ export default function AccountsPage() {
             <thead className="thead-desktop">
               <tr className="border-b border-zinc-200/60 dark:border-zinc-800/60">
                 <th className="px-4 py-3 text-left">
-                  <input
-                    type="checkbox"
-                    className="rounded accent-blue-600 cursor-pointer"
-                    checked={shown.length > 0 && selected.length === shown.length}
-                    onChange={(e) => setSelected(e.target.checked ? shown.map((u) => u.id) : [])}
-                  />
+                  {access === "full" ? (
+                    <input
+                      type="checkbox"
+                      className="rounded accent-blue-600 cursor-pointer"
+                      checked={shown.length > 0 && selected.length === shown.length}
+                      onChange={(e) => setSelected(e.target.checked ? shown.map((u) => u.id) : [])}
+                    />
+                  ) : null}
                 </th>
                 <th className="px-4 py-3 text-left font-semibold text-zinc-500 dark:text-zinc-400">Username</th>
                 <th className="px-4 py-3 text-left font-semibold text-zinc-500 dark:text-zinc-400">Name</th>
@@ -276,14 +300,16 @@ export default function AccountsPage() {
                 shown.map((u) => (
                   <tr key={u.id} className="border-b border-zinc-100 dark:border-zinc-800/60 hover:bg-zinc-50 dark:hover:bg-zinc-800/40">
                     <td className="px-4 py-3">
-                      <input
-                        type="checkbox"
-                        className="rounded accent-blue-600 cursor-pointer"
-                        checked={selected.includes(u.id)}
-                        onChange={(e) =>
-                          setSelected((s) => (e.target.checked ? [...s, u.id] : s.filter((x) => x !== u.id)))
-                        }
-                      />
+                      {access === "full" ? (
+                        <input
+                          type="checkbox"
+                          className="rounded accent-blue-600 cursor-pointer"
+                          checked={selected.includes(u.id)}
+                          onChange={(e) =>
+                            setSelected((s) => (e.target.checked ? [...s, u.id] : s.filter((x) => x !== u.id)))
+                          }
+                        />
+                      ) : null}
                     </td>
                     <td className="px-4 py-3 font-semibold text-zinc-900 dark:text-white">{u.username}</td>
                     <td className="px-4 py-3 text-zinc-700 dark:text-zinc-300">{u.name}</td>
@@ -308,16 +334,18 @@ export default function AccountsPage() {
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                           </svg>
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => remove(u.id)}
-                          className="p-1.5 rounded-xl hover:bg-red-50 dark:hover:bg-red-950/30 text-red-500 transition-all duration-300"
-                          aria-label="Delete"
-                        >
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                          </svg>
-                        </button>
+                        {access === "full" && u.id !== meId ? (
+                          <button
+                            type="button"
+                            onClick={() => remove(u.id)}
+                            className="p-1.5 rounded-xl hover:bg-red-50 dark:hover:bg-red-950/30 text-red-500 transition-all duration-300"
+                            aria-label="Delete"
+                          >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                          </button>
+                        ) : null}
                       </div>
                     </td>
                   </tr>
@@ -338,7 +366,7 @@ export default function AccountsPage() {
         type="button"
         onClick={openAdd}
         id="addUserBtn"
-        className="fixed bottom-24 right-4 lg:bottom-8 lg:right-8 z-20 w-14 h-14 rounded-full bg-blue-600 text-white shadow-lg shadow-blue-600/30 hover:bg-blue-700 hover:shadow-xl hover:shadow-blue-600/40 active:scale-95 transition-all duration-300 flex items-center justify-center"
+        className={`fixed bottom-24 right-4 lg:bottom-8 lg:right-8 z-20 w-14 h-14 rounded-full bg-blue-600 text-white shadow-lg shadow-blue-600/30 hover:bg-blue-700 hover:shadow-xl hover:shadow-blue-600/40 active:scale-95 transition-all duration-300 items-center justify-center ${access === "full" ? "flex" : "hidden"}`}
         aria-label="Add user"
       >
         <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -352,10 +380,10 @@ export default function AccountsPage() {
             className="absolute inset-0 bg-zinc-950/60 backdrop-blur-sm"
             onClick={() => setOpen(false)}
           />
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] max-w-md max-h-[90dvh] bg-white dark:bg-zinc-900 rounded-3xl shadow-2xl shadow-zinc-500/20 ring-1 ring-zinc-200 dark:ring-zinc-800 flex flex-col">
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full sm:w-[calc(100%-2rem)] sm:max-w-md max-h-[100dvh] sm:max-h-[90dvh] bg-white dark:bg-zinc-900 rounded-none sm:rounded-3xl shadow-2xl shadow-zinc-500/20 ring-1 ring-zinc-200 dark:ring-zinc-800 flex flex-col">
             <div className="shrink-0 px-6 pt-6 pb-4">
               <h3 id="userModalTitle" className="text-lg font-bold text-zinc-900 dark:text-white">
-                {editing ? "Edit User" : "Add User"}
+                {access === "password" ? "Change Password" : editing ? "Edit User" : "Add User"}
               </h3>
             </div>
 
@@ -367,6 +395,7 @@ export default function AccountsPage() {
                     id="userUsername"
                     autoComplete="off"
                     required
+                    readOnly={access === "password"}
                     className="input-field"
                     value={form.username as string}
                     onChange={(e) => setForm({ ...form, username: e.target.value })}
@@ -401,70 +430,74 @@ export default function AccountsPage() {
                   />
                 </div>
 
-                <div className="mb-4">
-                  <label htmlFor="userName" className="block text-sm font-semibold text-zinc-700 dark:text-zinc-300 mb-2">Name</label>
-                  <input
-                    id="userName"
-                    autoComplete="off"
-                    required
-                    className="input-field"
-                    value={form.name as string}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  />
-                </div>
-
-                <div className="mb-4">
-                  <label htmlFor="userRole" className="block text-sm font-semibold text-zinc-700 dark:text-zinc-300 mb-2">Role</label>
-                  <select
-                    id="userRole"
-                    className="input-field cursor-pointer"
-                    value={form.role as string}
-                    onChange={(e) => setForm({ ...form, role: e.target.value })}
-                  >
-                    <option value="voter">Voter</option>
-                    <option value="admin">Admin</option>
-                    <option value="superadmin">Superadmin</option>
-                  </select>
-                </div>
-
-                {PERMS.map(([key, label]) => (
-                  <div className="mb-4" key={String(key)}>
-                    <label className="flex items-center gap-2 cursor-pointer">
+                {access === "password" ? null : (
+                  <>
+                    <div className="mb-4">
+                      <label htmlFor="userName" className="block text-sm font-semibold text-zinc-700 dark:text-zinc-300 mb-2">Name</label>
                       <input
-                        type="checkbox"
-                        className="rounded accent-blue-600 cursor-pointer"
-                        checked={!!form[key as string]}
-                        onChange={(e) => setForm({ ...form, [key as string]: e.target.checked })}
+                        id="userName"
+                        autoComplete="off"
+                        required
+                        className="input-field"
+                        value={form.name as string}
+                        onChange={(e) => setForm({ ...form, name: e.target.value })}
                       />
-                      <span className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">{label}</span>
-                    </label>
-                  </div>
-                ))}
+                    </div>
 
-                <div className="mb-4">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      className="rounded accent-blue-600 cursor-pointer"
-                      checked={!!form.enabled}
-                      onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
-                    />
-                    <span className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">Enabled</span>
-                  </label>
-                  <p className="text-xs text-zinc-500 mt-1">If unchecked, user cannot login</p>
-                </div>
+                    <div className="mb-4">
+                      <label htmlFor="userRole" className="block text-sm font-semibold text-zinc-700 dark:text-zinc-300 mb-2">Role</label>
+                      <select
+                        id="userRole"
+                        className="input-field cursor-pointer"
+                        value={form.role as string}
+                        onChange={(e) => setForm({ ...form, role: e.target.value })}
+                      >
+                        <option value="voter">Voter</option>
+                        <option value="admin">Admin</option>
+                        {access === "full" ? <option value="superadmin">Superadmin</option> : null}
+                      </select>
+                    </div>
 
-                <div className="mb-4">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      className="rounded accent-blue-600 cursor-pointer"
-                      checked={!!form.canModifyOwnPasswordOnly}
-                      onChange={(e) => setForm({ ...form, canModifyOwnPasswordOnly: e.target.checked })}
-                    />
-                    <span className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">Can modify password</span>
-                  </label>
-                </div>
+                    {PERMS.map(([key, label]) => (
+                      <div className="mb-4" key={String(key)}>
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            className="rounded accent-blue-600 cursor-pointer"
+                            checked={!!form[key as string]}
+                            onChange={(e) => setForm({ ...form, [key as string]: e.target.checked })}
+                          />
+                          <span className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">{label}</span>
+                        </label>
+                      </div>
+                    ))}
+
+                    <div className="mb-4">
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="rounded accent-blue-600 cursor-pointer"
+                          checked={!!form.enabled}
+                          onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+                        />
+                        <span className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">Enabled</span>
+                      </label>
+                      <p className="text-xs text-zinc-500 mt-1">If unchecked, user cannot login</p>
+                    </div>
+
+                    <div className="mb-4">
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="rounded accent-blue-600 cursor-pointer"
+                          checked={!!form.canModifyOwnPasswordOnly}
+                          onChange={(e) => setForm({ ...form, canModifyOwnPasswordOnly: e.target.checked })}
+                        />
+                        <span className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">Can modify password</span>
+                      </label>
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="shrink-0 px-6 pb-6 pt-2 flex flex-col sm:flex-row justify-end gap-3">

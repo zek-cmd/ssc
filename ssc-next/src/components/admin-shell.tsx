@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEscape } from "@/lib/use-escape";
@@ -120,6 +120,7 @@ export type ShellPermissions = {
   canEditInfo: boolean;
   canManageVote: boolean;
   canManageSessions: boolean;
+  canModifyOwnPasswordOnly: boolean;
 };
 
 export function AdminShell({
@@ -139,9 +140,23 @@ export function AdminShell({
   const pageTitle = PAGE_TITLES[pathname] ?? "Dashboard";
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const mobileHeaderRef = useRef<HTMLElement | null>(null);
   const [resultsHidden, setResultsHidden] = useState(true);
   const [refreshOn, setRefreshOn] = useState(true);
   useEscape(mobileOpen, () => setMobileOpen(false));
+  /* Tapping or clicking anywhere outside the hamburger header closes the
+     phone menu. pointerdown covers both finger and mouse in one listener. */
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onDown = (e: PointerEvent) => {
+      const header = mobileHeaderRef.current;
+      if (header && e.target instanceof Node && !header.contains(e.target)) {
+        setMobileOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, [mobileOpen]);
   const onResults = pathname === "/admin/results";
   const onDashboard = pathname === "/admin/dashboard";
   const onLogs = pathname === "/admin/logs";
@@ -179,7 +194,9 @@ export function AdminShell({
   const navItems = NAV.filter(
     (item) =>
       allowedHrefs.includes(item.href) &&
-      (!item.perm || isSuperAdmin || permissions[item.perm as keyof ShellPermissions]),
+      (item.href === "/admin/accounts"
+        ? isSuperAdmin || permissions.canManageAccounts || permissions.canModifyOwnPasswordOnly
+        : !item.perm || isSuperAdmin || permissions[item.perm as keyof ShellPermissions]),
   );
   const canVotingControls = onDashboard && (isSuperAdmin || permissions.canManageVote);
   const canExportCsv = isSuperAdmin || permissions.canExportCsv;
@@ -474,7 +491,7 @@ export function AdminShell({
       </aside>
 
       <div className="flex-1 flex flex-col overflow-hidden">
-        <header className="lg:hidden glass-strong border-b border-zinc-200/60 dark:border-zinc-800/60 px-4 py-3 shrink-0">
+        <header ref={mobileHeaderRef} className="lg:hidden glass-strong border-b border-zinc-200/60 dark:border-zinc-800/60 px-4 py-3 shrink-0">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3">
               <div className="w-8 h-8 flex items-center justify-center overflow-hidden">
@@ -501,8 +518,10 @@ export function AdminShell({
               </svg>
             </button>
           </div>
-          {mobileOpen ? (
-            <div className="mt-3 pt-3 border-t border-zinc-200/60 dark:border-zinc-800/60 space-y-0.5 max-h-[calc(100dvh-8rem)] overflow-y-auto">
+          <div
+            className={`grid transition-all duration-300 ease-out ${mobileOpen ? "grid-rows-[1fr] opacity-100 mt-3 pt-3 border-t border-zinc-200/60 dark:border-zinc-800/60" : "grid-rows-[0fr] opacity-0"} overflow-hidden`}
+          >
+            <div className={`space-y-0.5 ${mobileOpen ? "overflow-y-auto max-h-[calc(100dvh-8rem)]" : "overflow-hidden"}`}>
               {navItems.map((item) => (
                 <Link
                   key={`m-${item.href}`}
@@ -567,7 +586,7 @@ export function AdminShell({
                 <span>Logout</span>
               </button>
             </div>
-          ) : null}
+          </div>
         </header>
 
         <main className="flex-1 overflow-y-auto px-4 py-6 lg:px-8 lg:py-8 pb-20 lg:pb-8">

@@ -101,6 +101,7 @@ export type AdminPermissions = {
   canEditInfo: boolean;
   canManageVote: boolean;
   canManageSessions: boolean;
+  canModifyOwnPasswordOnly: boolean;
 };
 
 /** The old system read these flags fresh from the users table on every page,
@@ -114,6 +115,7 @@ export async function adminPermissions(userId: number): Promise<AdminPermissions
     canEditInfo: false,
     canManageVote: false,
     canManageSessions: false,
+    canModifyOwnPasswordOnly: false,
   };
   const u = await prisma.user
     .findUnique({ where: { id: userId } })
@@ -127,6 +129,7 @@ export async function adminPermissions(userId: number): Promise<AdminPermissions
     canEditInfo: !!u.canEditInfo,
     canManageVote: !!u.canManageVote,
     canManageSessions: !!u.canManageSessions,
+    canModifyOwnPasswordOnly: !!u.canModifyOwnPasswordOnly,
   };
 }
 

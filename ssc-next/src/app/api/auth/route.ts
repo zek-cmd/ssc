@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
+  adminPermissions,
   verifyPassword,
   setSessionCookie,
   clearSessionCookie,
@@ -104,5 +105,14 @@ export async function GET() {
   const user = await getSessionUser();
   if (!user)
     return NextResponse.json({ success: false, user: null }, { status: 401 });
-  return NextResponse.json({ success: true, user });
+  /* The old system read the permission flags from the users table on every
+     page, so the screens could hide what an account may not do. Send them with
+     the session — a superadmin is never restricted by a flag. */
+  const perms = user.role === "voter" ? null : await adminPermissions(user.userId);
+  const canEditInfo = user.role === "superadmin" || !!perms?.canEditInfo;
+  const canManageVote = user.role === "superadmin" || !!perms?.canManageVote;
+  return NextResponse.json({
+    success: true,
+    user: { ...user, canEditInfo, canManageVote, permissions: perms },
+  });
 }
