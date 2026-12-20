@@ -406,8 +406,15 @@ export async function POST(req: Request, ctx: { params: Promise<{ parts: string[
     if (seg === "results" && body.action === "delete-all") {
       if (admin.role !== "superadmin")
         return NextResponse.json({ success: false, error: "Only superadmin can delete election data" }, { status: 403 });
+      /* Results are read from vote_counts, which is only kept in step by the MySQL
+         triggers on vote_details. A cascading delete of votes does NOT fire those
+         triggers, so the tally survived and looked stale after a refresh. The old
+         ResultsController cleared both tables; do the same here. */
+      const before = await prisma.vote.count();
+      await prisma.voteDetail.deleteMany({});
       await prisma.vote.deleteMany({});
-      await audit(req, admin.userId, "CLEAR", "votes", null, "Deleted all election votes");
+      await prisma.voteCount.deleteMany({});
+      await audit(req, admin.userId, "CLEAR", "votes", null, `Deleted all election votes (${before})`);
       return NextResponse.json({ success: true });
     }
     if (seg === "logs" && body.action === "clear") {

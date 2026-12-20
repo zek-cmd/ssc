@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Chart from "chart.js/auto";
+import ScrollTopFab from "@/components/scroll-top-fab";
 import { confirmByTyping, swalFire } from "@/lib/swal";
 import { useEscape } from "@/lib/use-escape";
 import { useDebouncedValue } from "@/lib/use-debounce";
@@ -628,6 +629,8 @@ export default function ResultsPage() {
           </div>
         </div>
       ) : null}
+
+      <ScrollTopFab />
     </div>
   );
 }
