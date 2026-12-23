@@ -13,6 +13,7 @@ dist/
 build/
 
 # Misc
+*.tsbuildinfo
 .DS_Store
 Thumbs.db
 *.log
