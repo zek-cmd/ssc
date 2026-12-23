@@ -4,27 +4,28 @@
 .env.production
 .hormachuelos
 
-# Storage
-storage/logs/*
-storage/exports/*
-storage/rate_limits/*
-storage/sessions/*
-
+# Dependencies
+node_modules/
 vendor/
 
-# Additional ignores
-node_modules/
+# Next.js build output
+.next/
+out/
 dist/
 build/
+
+# Misc
+*.tsbuildinfo
 .DS_Store
 Thumbs.db
 *.log
 *.tmp
 
-
+# Storage and local snapshots
+storage/logs/*
+storage/exports/*
+storage/rate_limits/*
+storage/sessions/*
 bak/
 backups/
-bin/
-# candidate images live in ssc-next/public/candidate_images and are tracked
-# old PHP snapshot used only as reference
 _old/

@@ -106,7 +106,6 @@ offline without it.
 Requirements: Node.js 18+, MySQL 8 (Laragon is fine).
 
 ```powershell
-cd ssc-next
 copy .env.example .env    # then fill in DATABASE_URL and AUTH_SECRET
 npm install               # also runs prisma generate
 npm run dev               # http://localhost:3004
