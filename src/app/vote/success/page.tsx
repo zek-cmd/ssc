@@ -1,18 +1,48 @@
 "use client";
 import { useEffect, useState } from "react";
 import { SiteHeader } from "@/components/site-header";
+import { VoteCooldown } from "@/components/vote-cooldown";
+
+/* The 60-second cooldown cookie is readable here (it is not httpOnly). */
+function secondsLeft() {
+  const m = document.cookie.match(/(?:^|;\s*)ssc_vote_cooldown=(\d+)/);
+  if (!m) return 0;
+  return Math.max(0, Number(m[1]) - Math.floor(Date.now() / 1000));
+}
 
 export default function VoteSuccessPage() {
+  const [mode, setMode] = useState<"loading" | "success" | "cooldown">("loading");
   const [code, setCode] = useState("");
   const [voterName, setVoterName] = useState("");
   const [countdown, setCountdown] = useState(10);
+  const [left, setLeft] = useState(0);
 
   useEffect(() => {
     setCode(sessionStorage.getItem("ssc_voter_identifier") || "");
     setVoterName(sessionStorage.getItem("ssc_voter_name") || "");
+
+    /* The receipt is shown once, right after submitting. A refresh (or coming
+       back later) has no pending flag, so the voter gets the countdown instead
+       of the success screen again. */
+    const pending = sessionStorage.getItem("ssc_vote_success_pending");
+    if (pending) {
+      sessionStorage.removeItem("ssc_vote_success_pending");
+      setMode("success");
+      return;
+    }
+
+    const remaining = secondsLeft();
+    if (remaining <= 0) {
+      /* Cooldown already over: straight back home. */
+      window.location.href = "/";
+      return;
+    }
+    setLeft(remaining);
+    setMode("cooldown");
   }, []);
 
   useEffect(() => {
+    if (mode !== "success") return;
     if (countdown <= 0) {
       /* Full page load so /home is read again with the cooldown cookie. */
       window.location.href = "/";
@@ -20,7 +50,37 @@ export default function VoteSuccessPage() {
     }
     const timer = window.setTimeout(() => setCountdown((c) => c - 1), 1000);
     return () => window.clearTimeout(timer);
-  }, [countdown]);
+  }, [countdown, mode]);
+
+  if (mode === "loading") {
+    return (
+      <div className="min-h-dvh flex flex-col bg-zinc-50 dark:bg-zinc-950">
+        <SiteHeader pageTitle="Vote Submitted" />
+        <main className="flex-1 flex items-center justify-center px-4 py-12 sm:py-16">
+          <div className="w-full max-w-5xl mx-auto" />
+        </main>
+      </div>
+    );
+  }
+
+  if (mode === "cooldown") {
+    return (
+      <div className="min-h-dvh flex flex-col bg-zinc-50 dark:bg-zinc-950">
+        <SiteHeader pageTitle="Vote Submitted" />
+        <main className="flex-1 flex items-center justify-center px-4 py-12 sm:py-16">
+          <div className="text-center max-w-lg mx-auto">
+            <VoteCooldown
+              seconds={left}
+              actionLabel="Back to Home"
+              onDone={() => {
+                window.location.href = "/";
+              }}
+            />
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-dvh flex flex-col bg-zinc-50 dark:bg-zinc-950">

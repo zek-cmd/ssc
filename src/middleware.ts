@@ -20,14 +20,34 @@ async function siteEnabled() {
 
 export async function middleware(req: NextRequest) {
   const path = req.nextUrl.pathname;
-  if (PUBLIC_ALLOW.some((p) => path === p || path.startsWith(`${p}/`))) return NextResponse.next();
-  if (path.startsWith("/api/")) return NextResponse.next();
 
-  if (await siteEnabled()) return NextResponse.next();
+  if (!PUBLIC_ALLOW.some((p) => path === p || path.startsWith(`${p}/`)) && !path.startsWith("/api/")) {
+    if (!(await siteEnabled())) {
+      const url = req.nextUrl.clone();
+      url.pathname = "/offline";
+      return NextResponse.rewrite(url, { status: 503 });
+    }
+  }
 
-  const url = req.nextUrl.clone();
-  url.pathname = "/offline";
-  return NextResponse.rewrite(url, { status: 503 });
+  /* Opening /vote while the countdown is still running restarts it at a full
+     60 seconds. Once the wait is over, /vote loads normally. */
+  if (path === "/vote") {
+    const until = Number(req.cookies.get("ssc_vote_cooldown")?.value || 0);
+    if (until > Math.floor(Date.now() / 1000)) {
+      const fresh = String(Math.floor(Date.now() / 1000) + 60);
+      /* Also update the request cookie so this very render already reads 60s. */
+      req.cookies.set("ssc_vote_cooldown", fresh);
+      const res = NextResponse.next({ request: { headers: req.headers } });
+      res.cookies.set("ssc_vote_cooldown", fresh, {
+        path: "/",
+        maxAge: 60,
+        sameSite: "lax",
+      });
+      return res;
+    }
+  }
+
+  return NextResponse.next();
 }
 
 export const config = {
